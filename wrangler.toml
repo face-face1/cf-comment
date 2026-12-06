@@ -5,4 +5,4 @@ compatibility_date = "2024-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "comments"
-database_id = "先留空，第 4 步回来填"
+database_id = "2198fc0a-39b2-4700-bf39-8d95b6b7a1d3"
