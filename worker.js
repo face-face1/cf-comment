@@ -13,6 +13,7 @@ const i18n = {
         'create_btn': '创建',
         'report_management_title': '举报管理',
         'loading': '加载中...',
+        'load_failed': '评论加载失败，请检查网络后刷新重试',
         'no_areas': '暂无讨论区',
         'area_id': 'ID',
         'area_name': '名称',
@@ -92,6 +93,7 @@ const i18n = {
         'create_btn': 'Create',
         'report_management_title': 'Report Management',
         'loading': 'Loading...',
+        'load_failed': 'Failed to load comments. Check your network and refresh.',
         'no_areas': 'No comment areas yet',
         'area_id': 'ID',
         'area_name': 'Name',
@@ -729,12 +731,25 @@ function escapeHtml(str) {
             let comments = []; // 缓存评论数据
             async function loadComments() {
                 commentList.textContent = '${t.loading}';
-                const res = await fetch('/area/${areaKey}/comments');
+                let res;
+                try {
+                    res = await fetch('/area/${areaKey}/comments');
+                } catch (err) {
+                    /* 请求根本没到达服务器：给出可执行的提示，而不是永远停在“加载中” */
+                    console.warn('[cf-comment] 评论加载失败', err);
+                    commentList.textContent = '${t.load_failed}';
+                    return;
+                }
                 if (!res.ok) {
                     commentList.textContent = '${t.notification_not_found}';
                 return;
                 }
-                comments = await res.json();
+                try {
+                    comments = await res.json();
+                } catch (err) {
+                    commentList.textContent = '${t.load_failed}';
+                    return;
+                }
                 renderComments(comments);
             }
             // 将平面评论数据组装成树形结构
@@ -1509,12 +1524,25 @@ SELECT * FROM comment_areas WHERE area_key = ?
  let comments = []; // 缓存评论数据
  async function loadComments() {
  commentList.textContent = '${t.loading}';
- const res = await fetch(location.pathname + '/comments');
+ let res;
+ try {
+   res = await fetch(location.pathname + '/comments');
+ } catch (err) {
+   /* 请求根本没到达服务器：给出可执行的提示，而不是永远停在“加载中” */
+   console.warn('[cf-comment] 评论加载失败', err);
+   commentList.textContent = '${t.load_failed}';
+   return;
+ }
  if (!res.ok) {
  commentList.textContent = '${t.notification_not_found}';
  return;
  }
- comments = await res.json();
+ try {
+   comments = await res.json();
+ } catch (err) {
+   commentList.textContent = '${t.load_failed}';
+   return;
+ }
  renderComments(comments);
  }
  // 将平面评论数据组装成树形结构
