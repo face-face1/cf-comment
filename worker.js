@@ -167,45 +167,45 @@ const i18n = {
   const SHARED_CSS = `
   /* ---------- 设计令牌 ---------- */
   :root{
-    --bg:#151110;
-    --surface:#1e1916;
-    --surface-2:#262019;
-    --text:#efe8dc;
-    --muted:#a79c8d;
-    --faint:#716859;
-    --accent:#e2a355;
-    --accent-soft:rgba(226,163,85,.14);
-    --accent-ink:#221204;
-    --border:rgba(239,232,220,.13);
-    --border-strong:rgba(239,232,220,.3);
-    --danger:#e07a6a;
-    --danger-soft:rgba(224,122,106,.12);
-    --radius-sm:9px;
-    --radius:14px;
-    --radius-lg:22px;
-    --shadow-1:0 2px 8px rgba(0,0,0,.28);
-    --shadow-2:0 12px 32px rgba(0,0,0,.4);
-    --font-display:"Fraunces","Songti SC","STSong",Georgia,serif;
-    --font-body:"Karla",-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
-    --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --bg:#171817;
+    --surface:#212220;
+    --surface-2:#2b2c29;
+    --text:#eceeeb;
+    --muted:#9a9d97;
+    --faint:#62655f;
+    --accent:#eceeeb;
+    --accent-soft:rgba(255,255,255,.08);
+    --accent-ink:#171817;
+    --border:rgba(255,255,255,.08);
+    --border-strong:rgba(255,255,255,.2);
+    --danger:#d08a7a;
+    --danger-soft:rgba(208,138,122,.12);
+    --radius-sm:6px;
+    --radius:8px;
+    --radius-lg:10px;
+    --shadow-1:0 1px 3px rgba(0,0,0,.3);
+    --shadow-2:0 8px 24px rgba(0,0,0,.4);
+    --font-display:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --font-body:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     --ease:cubic-bezier(.16,1,.3,1);
   }
   [data-theme="light"]{
-    --bg:#f6f1e7;
-    --surface:#fffdf8;
-    --surface-2:#efe8da;
-    --text:#2b2620;
-    --muted:#7c7263;
-    --faint:#a39a8a;
-    --accent:#c07a25;
-    --accent-soft:rgba(192,122,37,.13);
-    --accent-ink:#241303;
-    --border:rgba(43,38,32,.15);
-    --border-strong:rgba(43,38,32,.34);
+    --bg:#f7f7f5;
+    --surface:#efefec;
+    --surface-2:#e5e5e1;
+    --text:#1f2321;
+    --muted:#86898a;
+    --faint:#b0b3ae;
+    --accent:#1f2321;
+    --accent-soft:rgba(0,0,0,.06);
+    --accent-ink:#ffffff;
+    --border:rgba(0,0,0,.07);
+    --border-strong:rgba(0,0,0,.16);
     --danger:#b3543f;
-    --danger-soft:rgba(179,84,63,.12);
-    --shadow-1:0 2px 8px rgba(64,52,34,.1);
-    --shadow-2:0 12px 32px rgba(64,52,34,.18);
+    --danger-soft:rgba(179,84,63,.1);
+    --shadow-1:0 1px 3px rgba(0,0,0,.06);
+    --shadow-2:0 8px 24px rgba(0,0,0,.12);
   }
 
   /* ---------- 基础 ---------- */
@@ -216,15 +216,7 @@ const i18n = {
     font-family:var(--font-body); font-size:15px; line-height:1.7;
     margin:0; min-height:100vh; letter-spacing:.01em;
   }
-  /* 氛围层：角落琥珀光晕 + 纸感噪点 */
-  body::before{
-    content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
-    background:radial-gradient(46rem 30rem at 86% -8%, var(--accent-soft), transparent 62%);
-  }
-  body::after{
-    content:""; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.05;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
+  /* 极简底：纯色，无光晕无噪点 */
   .page{position:relative; z-index:1; max-width:720px; margin:0 auto; padding:28px 20px 90px;}
   .page-admin{max-width:900px;}
   .page-embed{max-width:none; padding:16px 16px 48px;}
@@ -240,24 +232,24 @@ const i18n = {
   }
   .kicker::after{content:""; flex:1; height:1px; background:var(--border);}
   .display{
-    font-family:var(--font-display); font-style:italic; font-weight:500;
-    font-size:clamp(30px,6vw,46px); line-height:1.08; letter-spacing:-.02em;
+    font-family:var(--font-display); font-weight:700;
+    font-size:clamp(24px,4.5vw,32px); line-height:1.25; letter-spacing:-.01em;
     margin:0 0 10px;
   }
   .hint{color:var(--muted); margin:0 0 8px;}
 
   /* ---------- 按钮 ---------- */
   .btn{
-    font-family:var(--font-body); font-size:13.5px; font-weight:700; letter-spacing:.05em;
-    padding:10px 18px; border-radius:999px; cursor:pointer; border:1px solid transparent;
+    font-family:var(--font-body); font-size:13px; font-weight:500; letter-spacing:.02em;
+    padding:8px 14px; border-radius:var(--radius-sm); cursor:pointer; border:1px solid transparent;
     transition:background .18s var(--ease), color .18s var(--ease),
                border-color .18s var(--ease), transform .18s var(--ease), box-shadow .18s var(--ease);
   }
   .btn:active{transform:translateY(1px);}
-  .btn-ghost{background:transparent; color:var(--muted); border-color:var(--border);}
-  .btn-ghost:hover{color:var(--text); background:var(--surface-2); border-color:var(--border-strong);}
+  .btn-ghost{background:var(--surface); color:var(--text); border-color:transparent;}
+  .btn-ghost:hover{background:var(--surface-2);}
   .btn-primary{background:var(--accent); color:var(--accent-ink);}
-  .btn-primary:hover{filter:brightness(1.08); transform:translateY(-1px); box-shadow:var(--shadow-1);}
+  .btn-primary:hover{opacity:.85;}
   .btn-primary[disabled]{
     background:var(--surface-2); color:var(--faint); cursor:not-allowed;
     transform:none; box-shadow:none; border:1px solid var(--border);
@@ -296,11 +288,9 @@ const i18n = {
   /* ---------- 评论区 ---------- */
   .comment-list{margin-top:28px;}
   .comment-item{
-    position:relative; padding:14px 18px 12px 22px; margin:0 0 14px;
-    background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
-    transition:border-color .18s var(--ease), transform .18s var(--ease);
+    position:relative; padding:12px 16px 10px; margin:0 0 12px;
+    background:var(--surface); border:0; border-radius:var(--radius);
   }
-  .comment-item:hover{border-color:var(--border-strong);}
   .reply-item{margin-left:38px; background:transparent;}
   .reply-item::before{
     content:"\\21B3"; position:absolute; left:-26px; top:14px;
@@ -308,12 +298,12 @@ const i18n = {
   }
   .comment-meta{
     display:flex; flex-wrap:wrap; align-items:center; gap:2px 0;
-    margin-top:10px; padding-top:6px; border-top:1px solid var(--border);
+    margin-top:6px;
   }
   .pin-chip{
     font-family:var(--font-mono); font-size:10px; letter-spacing:.18em; text-transform:uppercase;
-    color:var(--accent); border:1px solid var(--accent); border-radius:999px;
-    padding:2px 10px; margin-right:10px;
+    color:var(--accent); border:1px solid var(--accent); border-radius:5px;
+    padding:2px 8px; margin-right:10px;
   }
   .hidden-tag{
     font-family:var(--font-mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase;
@@ -322,8 +312,8 @@ const i18n = {
   .cid{font-family:var(--font-mono); font-size:11px; color:var(--faint); margin-right:10px;}
   .time{font-family:var(--font-mono); font-size:11.5px; color:var(--faint); margin-right:10px;}
   .act{
-    font-size:12px; font-weight:700; letter-spacing:.06em; color:var(--muted); cursor:pointer;
-    padding:6px 9px; border-radius:7px; background:none; border:none; display:inline-block;
+    font-size:12px; font-weight:400; letter-spacing:.02em; color:var(--muted); cursor:pointer;
+    padding:4px 7px; border-radius:5px; background:none; border:none; display:inline-block;
     font-family:var(--font-body);
     transition:color .15s var(--ease), background .15s var(--ease);
   }
@@ -357,7 +347,7 @@ const i18n = {
   .empty-state{padding:56px 20px; text-align:center; color:var(--muted);}
   .empty-sm{padding:34px 16px;}
   .empty-mark{
-    font-family:var(--font-display); font-style:italic; font-size:44px;
+    font-family:var(--font-display); font-size:36px;
     color:var(--faint); line-height:1; margin-bottom:12px;
   }
 
@@ -380,7 +370,7 @@ const i18n = {
   .chip{
     display:inline-block; font-family:var(--font-mono); font-size:10px;
     letter-spacing:.16em; text-transform:uppercase; padding:3px 10px;
-    border-radius:999px; border:1px solid var(--border-strong); color:var(--muted); white-space:nowrap;
+    border-radius:5px; border:1px solid var(--border-strong); color:var(--muted); white-space:nowrap;
   }
   .chip-ok{color:var(--accent); border-color:var(--accent);}
   .chip-warn{color:var(--danger); border-color:var(--danger);}
@@ -389,7 +379,7 @@ const i18n = {
   /* ---------- 区块标题（管理后台） ---------- */
   .section{margin-top:46px;}
   .section-title{
-    font-family:var(--font-display); font-style:italic; font-weight:500; font-size:21px;
+    font-family:var(--font-display); font-weight:700; font-size:17px;
     margin:0 0 8px; display:flex; align-items:baseline; gap:14px;
   }
   .section-title::after{content:""; flex:1; height:1px; background:var(--border);}
@@ -407,8 +397,8 @@ const i18n = {
     position:fixed; left:50%; bottom:26px; transform:translateX(-50%);
     max-width:min(480px, calc(100vw - 40px));
     display:flex; align-items:center; gap:18px;
-    background:var(--surface-2); border:1px solid var(--border-strong); color:var(--text);
-    padding:12px 20px; border-radius:999px; box-shadow:var(--shadow-2);
+    background:var(--surface-2); border:1px solid var(--border); color:var(--text);
+    padding:12px 20px; border-radius:var(--radius); box-shadow:var(--shadow-2);
     z-index:9999; font-size:13.5px;
   }
   .notification-bar.hidden{display:none;}
@@ -611,7 +601,7 @@ function escapeHtml(str) {
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Karla:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.0/github-markdown.min.css" crossorigin="anonymous">
         <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js" crossorigin="anonymous"></script>
   `;
