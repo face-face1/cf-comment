@@ -32,6 +32,7 @@ const i18n = {
         'report_reason': '理由',
         'report_created_at': '创建时间',
         'report_resolved': '已处理',
+        'pending': '待处理',
         'resolve_report': '标记已处理',
         'toggle_hide_comment': '隐藏/恢复',
         'delete_confirm': '确认删除该讨论区？此操作不可恢复',
@@ -69,6 +70,9 @@ const i18n = {
         'dark': '深色',
         'like': '点赞',
         'liked': '已点赞',
+        'pin': '置顶',
+        'unpin': '取消置顶',
+        'verification_required': '请先完成人机验证',
         'show_comment_input': '显示评论框'
     },
     'en': {
@@ -104,6 +108,7 @@ const i18n = {
         'report_reason': 'Reason',
         'report_created_at': 'Created At',
         'report_resolved': 'Resolved',
+        'pending': 'Pending',
         'resolve_report': 'Mark as Resolved',
         'toggle_hide_comment': 'Hide/Restore',
         'delete_confirm': 'Confirm delete this comment area? This action cannot be undone',
@@ -141,10 +146,296 @@ const i18n = {
         'dark': 'Dark',
         'like': 'Like',
         'liked':'Liked',
+        'pin': 'Pin',
+        'unpin': 'Unpin',
+        'verification_required': 'Please complete verification',
         'show_comment_input': 'Show Comment Input'
     }
   };
-  
+
+  /* ============================================================
+   * 共享设计系统 —— 暖纸编辑风
+   * 令牌：暖近黑/暖纸白双主题，赤陶-琥珀强调色
+   * 字体：Fraunces(展示) + Karla(正文) + JetBrains Mono(数据)
+   * ============================================================ */
+  const SHARED_CSS = `
+  /* ---------- 设计令牌 ---------- */
+  :root{
+    --bg:#151110;
+    --surface:#1e1916;
+    --surface-2:#262019;
+    --text:#efe8dc;
+    --muted:#a79c8d;
+    --faint:#716859;
+    --accent:#e2a355;
+    --accent-soft:rgba(226,163,85,.14);
+    --accent-ink:#221204;
+    --border:rgba(239,232,220,.13);
+    --border-strong:rgba(239,232,220,.3);
+    --danger:#e07a6a;
+    --danger-soft:rgba(224,122,106,.12);
+    --radius-sm:9px;
+    --radius:14px;
+    --radius-lg:22px;
+    --shadow-1:0 2px 8px rgba(0,0,0,.28);
+    --shadow-2:0 12px 32px rgba(0,0,0,.4);
+    --font-display:"Fraunces","Songti SC","STSong",Georgia,serif;
+    --font-body:"Karla",-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --ease:cubic-bezier(.16,1,.3,1);
+  }
+  [data-theme="light"]{
+    --bg:#f6f1e7;
+    --surface:#fffdf8;
+    --surface-2:#efe8da;
+    --text:#2b2620;
+    --muted:#7c7263;
+    --faint:#a39a8a;
+    --accent:#c07a25;
+    --accent-soft:rgba(192,122,37,.13);
+    --accent-ink:#241303;
+    --border:rgba(43,38,32,.15);
+    --border-strong:rgba(43,38,32,.34);
+    --danger:#b3543f;
+    --danger-soft:rgba(179,84,63,.12);
+    --shadow-1:0 2px 8px rgba(64,52,34,.1);
+    --shadow-2:0 12px 32px rgba(64,52,34,.18);
+  }
+
+  /* ---------- 基础 ---------- */
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:var(--font-body); font-size:15px; line-height:1.7;
+    margin:0; min-height:100vh; letter-spacing:.01em;
+  }
+  /* 氛围层：角落琥珀光晕 + 纸感噪点 */
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:radial-gradient(46rem 30rem at 86% -8%, var(--accent-soft), transparent 62%);
+  }
+  body::after{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.05;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .page{position:relative; z-index:1; max-width:720px; margin:0 auto; padding:28px 20px 90px;}
+  .page-admin{max-width:900px;}
+  .page-embed{max-width:none; padding:16px 16px 48px;}
+  a{color:var(--accent); text-decoration:none;}
+  a:hover{text-decoration:underline; text-underline-offset:3px;}
+  :focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:4px;}
+  .hidden{display:none !important;}
+
+  /* ---------- 排版 ---------- */
+  .kicker{
+    font-family:var(--font-mono); font-size:11px; letter-spacing:.34em; text-transform:uppercase;
+    color:var(--muted); display:flex; align-items:center; gap:14px; margin:6px 0 14px;
+  }
+  .kicker::after{content:""; flex:1; height:1px; background:var(--border);}
+  .display{
+    font-family:var(--font-display); font-style:italic; font-weight:500;
+    font-size:clamp(30px,6vw,46px); line-height:1.08; letter-spacing:-.02em;
+    margin:0 0 10px;
+  }
+  .hint{color:var(--muted); margin:0 0 8px;}
+
+  /* ---------- 按钮 ---------- */
+  .btn{
+    font-family:var(--font-body); font-size:13.5px; font-weight:700; letter-spacing:.05em;
+    padding:10px 18px; border-radius:999px; cursor:pointer; border:1px solid transparent;
+    transition:background .18s var(--ease), color .18s var(--ease),
+               border-color .18s var(--ease), transform .18s var(--ease), box-shadow .18s var(--ease);
+  }
+  .btn:active{transform:translateY(1px);}
+  .btn-ghost{background:transparent; color:var(--muted); border-color:var(--border);}
+  .btn-ghost:hover{color:var(--text); background:var(--surface-2); border-color:var(--border-strong);}
+  .btn-primary{background:var(--accent); color:var(--accent-ink);}
+  .btn-primary:hover{filter:brightness(1.08); transform:translateY(-1px); box-shadow:var(--shadow-1);}
+  .btn-primary[disabled]{
+    background:var(--surface-2); color:var(--faint); cursor:not-allowed;
+    transform:none; box-shadow:none; border:1px solid var(--border);
+  }
+  .top-actions{display:flex; justify-content:flex-end; gap:10px; margin-bottom:10px;}
+
+  /* ---------- 表单 ---------- */
+  .input{
+    width:100%; background:var(--surface); color:var(--text);
+    border:1px solid var(--border); border-radius:var(--radius-sm);
+    padding:11px 14px; font:inherit; font-size:14.5px;
+    transition:border-color .18s var(--ease), box-shadow .18s var(--ease);
+  }
+  textarea.input{min-height:88px; resize:vertical; line-height:1.6;}
+  .input::placeholder{color:var(--faint);}
+  .input:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft);}
+  .form-col{display:flex; flex-direction:column; gap:10px; margin:14px 0 6px;}
+  .form-group{display:flex; flex-direction:row; align-items:flex-start; gap:12px; margin:18px 0 6px;}
+  .form-group textarea{flex:1;}
+  .comment-action{display:flex; flex-direction:column; justify-content:flex-end; align-items:flex-end; gap:8px; flex-shrink:0;}
+  .comment-tip{font-family:var(--font-mono); font-size:11px; color:var(--faint);}
+  .cf-challenge{margin:4px 0;}
+  .show-comment-input{margin-top:12px;}
+
+  /* ---------- 悬浮提示 ---------- */
+  .tooltip{position:relative; display:inline-block;}
+  .tooltip .tooltiptext{
+    visibility:hidden; background:var(--surface-2); color:var(--text);
+    border:1px solid var(--border-strong); text-align:center; border-radius:8px; padding:6px 10px;
+    position:absolute; z-index:5; bottom:130%; left:50%; transform:translateX(-50%);
+    font-family:var(--font-mono); font-size:11px; white-space:nowrap;
+    opacity:0; transition:opacity .2s var(--ease); box-shadow:var(--shadow-1);
+  }
+  .tooltip:hover .tooltiptext{visibility:visible; opacity:1;}
+
+  /* ---------- 评论区 ---------- */
+  .comment-list{margin-top:28px;}
+  .comment-item{
+    position:relative; padding:14px 18px 12px 22px; margin:0 0 14px;
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+    transition:border-color .18s var(--ease), transform .18s var(--ease);
+  }
+  .comment-item:hover{border-color:var(--border-strong);}
+  .reply-item{margin-left:38px; background:transparent;}
+  .reply-item::before{
+    content:"\\21B3"; position:absolute; left:-26px; top:14px;
+    color:var(--faint); font-family:var(--font-mono); font-size:14px;
+  }
+  .comment-meta{
+    display:flex; flex-wrap:wrap; align-items:center; gap:2px 0;
+    margin-top:10px; padding-top:6px; border-top:1px solid var(--border);
+  }
+  .pin-chip{
+    font-family:var(--font-mono); font-size:10px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--accent); border:1px solid var(--accent); border-radius:999px;
+    padding:2px 10px; margin-right:10px;
+  }
+  .hidden-tag{
+    font-family:var(--font-mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--danger); margin-bottom:8px;
+  }
+  .cid{font-family:var(--font-mono); font-size:11px; color:var(--faint); margin-right:10px;}
+  .time{font-family:var(--font-mono); font-size:11.5px; color:var(--faint); margin-right:10px;}
+  .act{
+    font-size:12px; font-weight:700; letter-spacing:.06em; color:var(--muted); cursor:pointer;
+    padding:6px 9px; border-radius:7px; background:none; border:none; display:inline-block;
+    font-family:var(--font-body);
+    transition:color .15s var(--ease), background .15s var(--ease);
+  }
+  .act:hover{color:var(--accent); background:var(--accent-soft); text-decoration:none;}
+  .act-danger:hover{color:var(--danger); background:var(--danger-soft);}
+  .act-accent{color:var(--accent);}
+  .like-btn.liked{color:var(--accent);}
+  .hidden-comment-placeholder{
+    font-style:italic; color:var(--muted); background:var(--surface-2);
+    border:1px dashed var(--border-strong); border-radius:var(--radius-sm); padding:10px 14px;
+  }
+  .show-btn{color:var(--accent); margin-left:8px; cursor:pointer; font-weight:700;}
+  .hidden-content{margin-top:8px;}
+  .markdown-content{font-size:15px;}
+  .markdown-content.markdown-body{
+    background:transparent; color:var(--text); font-family:var(--font-body);
+    font-size:15px; margin:0; overflow-wrap:anywhere;
+  }
+  .admin-view{border-left:2px solid var(--accent); padding-left:12px;}
+  .markdown-body a{color:var(--accent);}
+  .markdown-body code{
+    background:var(--surface-2); border-radius:5px; padding:2px 5px;
+    font-family:var(--font-mono); font-size:.88em;
+  }
+  .markdown-body pre{background:var(--surface-2); border-radius:var(--radius-sm); padding:12px 14px;}
+  .markdown-body pre code{background:transparent; padding:0;}
+  .markdown-body blockquote{color:var(--muted); border-left:3px solid var(--border-strong);}
+  .markdown-body img{max-width:100%; border-radius:var(--radius-sm);}
+
+  /* ---------- 空状态 ---------- */
+  .empty-state{padding:56px 20px; text-align:center; color:var(--muted);}
+  .empty-sm{padding:34px 16px;}
+  .empty-mark{
+    font-family:var(--font-display); font-style:italic; font-size:44px;
+    color:var(--faint); line-height:1; margin-bottom:12px;
+  }
+
+  /* ---------- 表格（管理后台） ---------- */
+  .table-wrap{overflow-x:auto; margin-top:6px;}
+  .table-like{width:100%; border-collapse:collapse; font-size:14px;}
+  .table-like th{
+    font-family:var(--font-mono); font-size:10.5px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--muted); text-align:left; padding:10px; white-space:nowrap;
+    border-bottom:1px solid var(--border-strong);
+  }
+  .table-like td{padding:12px 10px; border-bottom:1px solid var(--border); vertical-align:middle;}
+  .table-like tbody tr{transition:background .15s var(--ease);}
+  .table-like tbody tr:hover{background:var(--surface);}
+  .mono{font-family:var(--font-mono); font-variant-numeric:tabular-nums; font-size:13px;}
+  .td-name{font-weight:700;}
+  .td-key{color:var(--muted);}
+  .td-intro{max-width:180px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--muted);}
+  .td-actions{white-space:nowrap;}
+  .chip{
+    display:inline-block; font-family:var(--font-mono); font-size:10px;
+    letter-spacing:.16em; text-transform:uppercase; padding:3px 10px;
+    border-radius:999px; border:1px solid var(--border-strong); color:var(--muted); white-space:nowrap;
+  }
+  .chip-ok{color:var(--accent); border-color:var(--accent);}
+  .chip-warn{color:var(--danger); border-color:var(--danger);}
+  .table-like .act{padding:5px 7px;}
+
+  /* ---------- 区块标题（管理后台） ---------- */
+  .section{margin-top:46px;}
+  .section-title{
+    font-family:var(--font-display); font-style:italic; font-weight:500; font-size:21px;
+    margin:0 0 8px; display:flex; align-items:baseline; gap:14px;
+  }
+  .section-title::after{content:""; flex:1; height:1px; background:var(--border);}
+
+  /* ---------- 登录卡片 ---------- */
+  .login-card{
+    max-width:430px; margin:10vh auto 0; background:var(--surface);
+    border:1px solid var(--border); border-radius:var(--radius-lg);
+    padding:40px 36px; box-shadow:var(--shadow-1);
+  }
+  .login-card .display{font-size:clamp(26px,5vw,34px);}
+
+  /* ---------- 通知 Toast ---------- */
+  .notification-bar{
+    position:fixed; left:50%; bottom:26px; transform:translateX(-50%);
+    max-width:min(480px, calc(100vw - 40px));
+    display:flex; align-items:center; gap:18px;
+    background:var(--surface-2); border:1px solid var(--border-strong); color:var(--text);
+    padding:12px 20px; border-radius:999px; box-shadow:var(--shadow-2);
+    z-index:9999; font-size:13.5px;
+  }
+  .notification-bar.hidden{display:none;}
+  .close-btn{cursor:pointer; font-weight:700; color:var(--muted); font-size:17px; line-height:1; background:none; border:none;}
+  .close-btn:hover{color:var(--text);}
+  @keyframes toast-in{from{opacity:0; transform:translate(-50%,12px);} to{opacity:1; transform:translate(-50%,0);}}
+  .notification-bar.toast-in{animation:toast-in .35s var(--ease);}
+
+  /* ---------- 入场动效 ---------- */
+  @keyframes rise{from{opacity:0; transform:translateY(16px);} to{opacity:1; transform:none;}}
+  .reveal{animation:rise .6s var(--ease) both;}
+  .reveal-d1{animation-delay:80ms;}
+  .reveal-d2{animation-delay:160ms;}
+  .reveal-d3{animation-delay:240ms;}
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width:640px){
+    .page{padding:20px 14px 80px;}
+    .form-group{flex-direction:column;}
+    .comment-action{align-items:flex-end; width:100%;}
+    .reply-item{margin-left:18px;}
+    .reply-item::before{display:none;}
+    .td-hide{display:none;}
+    .notification-bar{border-radius:var(--radius); flex-wrap:wrap;}
+  }
+
+  /* ---------- 降级动效 ---------- */
+  @media (prefers-reduced-motion:reduce){
+    .reveal,.notification-bar.toast-in{animation:none;}
+    *{transition:none !important;}
+  }
+  `;
+
   /** 解析 cookie 工具函数 */
   function parseCookie(cookieHeader) {
     const cookies = {};
@@ -156,7 +447,7 @@ const i18n = {
     }
     return cookies;
   }
-  
+
   /** 转义HTML，避免XSS */
 function escapeHtml(str) {
     if (!str) return '';
@@ -167,13 +458,13 @@ function escapeHtml(str) {
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
   }
-  
+
   /** 使用 Marked.js 解析 Markdown */
   function parseMarkdown(md) {
     if (!md) return '';
     return  marked ? marked.parse(md, { breaks: true }) : md;
   }
-  
+
   // 获取语言
   async function getLanguage(request) {
     const cookie = parseCookie(request.headers.get("Cookie") || "");
@@ -190,19 +481,19 @@ function escapeHtml(str) {
     }
     return 'en'; // 默认英文
   }
-  
+
   // 获取主题
   async function getTheme(request) {
     const cookie = parseCookie(request.headers.get("Cookie") || "");
         const urlParams = new URL(request.url).searchParams;
     return urlParams.get('theme') || cookie.theme || 'dark';
   }
-  
+
   /** 设置主题/语言的 cookie */
   function setCookie(name, value, res) {
     res.headers.append('Set-Cookie', `${name}=${value}; Path=/; SameSite=Lax; Max-Age=3600`);
   }
-  
+
   /**  显示通知栏 */
   function showNotification(msg) {
     const notificationHtml = `
@@ -214,17 +505,17 @@ function escapeHtml(str) {
     return notificationHtml;
   }
   let marked = null; // 使用全局变量存储 marked，避免重复加载
-  
+
   export default {
     async fetch(request, env) {
       const url = new URL(request.url);
       const pathname = url.pathname;
-  
+
       // 初始化语言
       const lang = await getLanguage(request);
       // 初始化主题
       const theme = await getTheme(request);
-  
+
       // 路由分发
       if (pathname === '/' && request.method === 'GET') {
         // 首页：显示登录表单 or 管理面板
@@ -255,7 +546,7 @@ function escapeHtml(str) {
               return handleLikeComment(request, env);
           }
       }
-  
+
       // 管理端操作
       if (pathname.startsWith('/admin/') && request.method === 'POST') {
         const matchDeleteArea = pathname.match(/^\/admin\/area\/([^/]+)\/delete$/);
@@ -281,12 +572,12 @@ function escapeHtml(str) {
           return handleToggleHideComment(commentId, request, env);
         }
       }
-  
+
       // 获取更详尽的管理员信息，如讨论区列表、举报列表
       if (pathname === '/admin/extendedInfo' && request.method === 'GET') {
         return handleAdminExtendedInfo(request, env);
       }
-  
+
       // 处理语言切换
       if (pathname === '/setLang' && request.method === 'POST') {
         return handleSetLang(request, env);
@@ -295,17 +586,84 @@ function escapeHtml(str) {
       if(pathname === '/setTheme' && request.method === 'POST') {
         return handleSetTheme(request, env);
       }
-  
+
       // 新增：处理嵌入页面的路由
       if (pathname.startsWith('/embed/area/') && request.method === 'GET') {
           const areaKey = decodeURIComponent(pathname.replace(/^\/embed\/area\//, ''));
         return handleEmbedCommentArea(areaKey, request, env, lang, theme);
       }
-  
+
       return new Response("Not Found", { status: 404 });
     }
   };
-  
+
+  /* ============================================================
+   * 页面公共 <head> 片段：字体 + Markdown 渲染库
+   * ============================================================ */
+  const HEAD_ASSETS = `
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Karla:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.0/github-markdown.min.css" crossorigin="anonymous">
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js" crossorigin="anonymous"></script>
+  `;
+
+  /* ============================================================
+   * 客户端公共 JS 片段：通知 Toast + 主题/语言切换
+   * ============================================================ */
+  const CLIENT_TOAST_JS = (t) => `
+            const notificationBar = document.getElementById('notificationBar');
+            const notificationText = document.getElementById('notificationText');
+            const closeNotification = document.getElementById('closeNotification');
+            closeNotification.addEventListener('click', () => notificationBar.classList.add('hidden'));
+            function showNotification(msg) {
+                notificationText.textContent = msg;
+                notificationBar.classList.remove('hidden');
+                notificationBar.classList.remove('toast-in');
+                void notificationBar.offsetWidth; // 重新触发入场动画
+                notificationBar.classList.add('toast-in');
+                clearTimeout(window.__toastTimer);
+                window.__toastTimer = setTimeout(() => notificationBar.classList.add('hidden'), 4200);
+            }
+  `;
+
+  const CLIENT_TOGGLE_JS = (t) => `
+        // 切换主题
+        const toggleThemeBtn = document.getElementById('toggleTheme');
+        if(toggleThemeBtn){
+        toggleThemeBtn.addEventListener('click', async () => {
+        const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        const res = await fetch('/setTheme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: newTheme }) });
+        if (res.ok) {
+        document.documentElement.setAttribute('data-theme', newTheme);
+        toggleThemeBtn.textContent = newTheme === 'light' ? '${t.dark}' : '${t.light}';
+        } else {
+        showNotification('${t.notification_toggle_failed}：' + (await res.text()));
+        }
+        });
+        }
+
+        // 切换语言
+        const toggleLangBtn = document.getElementById('toggleLang');
+        if(toggleLangBtn){
+        toggleLangBtn.addEventListener('click', async () => {
+        const currentLang = document.documentElement.lang || 'zh-CN';
+        const newLang = currentLang === 'zh-CN' ? 'en' : 'zh-CN';
+        const res = await fetch('/setLang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: newLang }) });
+        if(res.ok){
+        document.documentElement.lang = newLang;
+        toggleLangBtn.textContent = newLang === 'zh-CN' ? 'EN' : '中文';
+            location.reload();
+        }   else {
+        showNotification('${t.notification_toggle_failed}：' + (await res.text()));
+        }
+        });
+        }
+  `;
+
   async function handleEmbedCommentArea(areaKey, request, env, lang, theme) {
     const t = i18n[lang];
     const area = await env.DB.prepare(`
@@ -319,201 +677,41 @@ function escapeHtml(str) {
     <!DOCTYPE html>
     <html lang="${lang}" data-theme="${theme}">
     <head>
-        <meta charset="UTF-8">
         <title>${t.comment_title} - ${escapeHtml(area.name)}</title>
-        <meta name="viewport" content="width=device-width,initial-scale=1.0">
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.0/github-markdown.min.css" crossorigin="anonymous">
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js" crossorigin="anonymous"></script>
-        <style>
-            body {
-                background: var(--bg-color); color: var(--text-color); font-family: sans-serif;
-                padding: 20px;
-                margin: 0; /* 移除 body 的默认 margin */
-            }
-            a { color: var(--link-color); text-decoration: none; }
-            a:hover { color: var(--link-hover-color); }
-            .hint { color: var(--hint-color); margin-bottom: 10px; }
-            .comment-list { margin-top: 20px; }
-            .comment-item {
-                margin-bottom: 15px; padding: 10px; background: var(--comment-bg-color); border-radius: 4px;
-            }
-            .reply-item { margin-left: 20px; }
-            .reply-btn, .report-btn, .like-btn {
-                margin-left: 10px; color: var(--hint-color); cursor: pointer; font-size: 12px;
-                display: inline-block;
-            }
-            .like-btn.liked {
-                color: var(--link-color);
-            }
-            .reply-box { margin-top: 5px; }
-            .markdown-content { font-size: 14px; color: var(--comment-text-color); }
-            .form-group {
-                display:flex;flex-direction:row;align-items: flex-start;
-            }
-            .form-group textarea {
-                background: var(--input-bg-color); color: var(--text-color); border: 1px solid var(--border-color); padding: 8px; width: calc(100% - 18px); height: 60px;
-                resize: vertical; margin-bottom: 10px; font-size: 14px;
-            }
-            .form-group .comment-action {
-                display:flex;flex-direction:column;justify-content: flex-end;align-items: flex-end;
-            }
-            .form-group button {
-                background: var(--button-bg-color); color: var(--button-text-color); border: none; padding: 6px 10px; cursor: pointer; border-radius: 3px;
-                transition: background 0.3s ease, transform 0.2s ease;
-                margin-left: 5px;
-                font-size: 12px;
-                white-space: nowrap;
-            }
-            .form-group button:hover {
-                background: var(--button-hover-color); transform: scale(1.02);
-            }
-            .form-group button[disabled] {
-                background: #ddd; /* 禁用状态时的背景色 */
-                color: #999; /* 禁用状态时的文字颜色 */
-                cursor: not-allowed; /* 禁用状态时的鼠标样式 */
-            }
-            .form-group button[disabled]:hover{
-                background: #ddd; /* 禁用状态时的背景色 */
-                color: #999; /* 禁用状态时的文字颜色 */
-                transform:none;
-            }
-            .comment-tip {
-                font-size: 0.8em;
-                color: var(--hint-color);
-                margin-top: 5px;
-                white-space: nowrap;
-            }
-        .cf-challenge {
-                margin-bottom: 10px;
-            }
-        /* 悬浮文本 */
-        .tooltip {
-                position: relative;
-                display: inline-block;
-            }
-        .tooltip .tooltiptext {
-                visibility: hidden;
-                background-color: var(--hint-color);
-                color: var(--text-color);
-                text-align: center;
-                border-radius: 6px;
-                padding: 5px;
-                position: absolute;
-                z-index: 1;
-                bottom: 125%;
-                left: 50%;
-                margin-left: -60px;
-                font-size: 0.8em;
-                white-space: nowrap;
-                opacity: 0;
-            transition: opacity 0.3s;
-            }
-        .tooltip:hover .tooltiptext {
-                visibility: visible;
-                opacity: 1;
-        }
-        .notification-bar {
-                position: fixed; bottom: 0; left: 0; width: 100%; background: var(--notification-bg-color); color: var(--notification-text-color); padding: 10px 20px;
-                display: flex; align-items: center; justify-content: space-between; font-size: 14px; z-index: 9999;
-            }
-            .notification-bar.hidden { display: none; }
-            .close-btn { cursor: pointer; margin-left: 20px; font-weight: bold; }
-            /* 隐藏评论时，仅显示占位/按钮 */
-        .hidden-comment-placeholder {
-                font-style: italic;
-                color: var(--hint-color);
-            }
-        .show-btn {
-                color: var(--link-color);
-                margin-left: 8px;
-              cursor: pointer;
-            }
-        .show-btn:hover {
-                text-decoration: underline;
-            }
-            .show-comment-input {
-                margin-top: 10px;
-                text-align: left;
-            }
-        .show-comment-input button {
-                background: var(--button-bg-color); color: var(--button-text-color); border: none; padding: 8px 12px; cursor: pointer; border-radius: 3px;
-                transition: background 0.3s ease, transform 0.2s ease;
-                margin-bottom: 10px;
-            }
-        .show-comment-input button:hover {
-            background: var(--button-hover-color); transform: scale(1.02);
-            }
-            /* 深浅色主题 */
-            :root {
-                --bg-color: #121212;
-                    --text-color: #fff;
-                    --link-color: #bbb;
-                    --link-hover-color: #fff;
-                    --input-bg-color: #1e1e1e;
-                    --border-color: #444;
-                    --button-bg-color: #333;
-                    --button-text-color: #fff;
-                    --button-hover-color: #444;
-                    --notification-bg-color: #2a2a2a;
-                    --notification-text-color: #fff;
-                    --comment-bg-color: #1e1e1e;
-                  --comment-text-color:#ccc;
-                      --hint-color:#aaa;
-                }
-
-                [data-theme="light"] {
-                  --bg-color: #ffffff;
-                    --text-color: #333;
-                    --link-color: #555;
-                  --link-hover-color: #000;
-                    --input-bg-color: #eee;
-                    --border-color: #ccc;
-                    --button-bg-color: #ddd;
-                    --button-text-color: #333;
-                  --button-hover-color: #eee;
-                    --notification-bg-color: #f0f0f0;
-                    --notification-text-color: #333;
-                     --comment-bg-color: #eee;
-                    --comment-text-color:#555;
-                  --hint-color:#777;
-                }
-            .markdown-content.markdown-body{
-            background-color: inherit;
-            }
-        </style>
+        ${HEAD_ASSETS}
+        <style>${SHARED_CSS}</style>
     </head>
     <body data-theme="${theme}">
-    <div class="show-comment-input" id="showCommentInput">
-    <button id="showInputBtn">${t.show_comment_input}</button>
+    <div class="page page-embed">
+    <header class="reveal">
+        <div class="kicker">Comments</div>
+        <h1 class="display">${escapeHtml(area.name)}</h1>
+        ${area.intro ? `<p class="hint">${escapeHtml(area.intro)}</p>` : ''}
+    </header>
+    <div class="show-comment-input reveal reveal-d1" id="showCommentInput">
+    <button id="showInputBtn" class="btn btn-ghost" type="button">✎ ${t.show_comment_input}</button>
     </div>
     <div id="commentForm" class="form-group" style="display: none;">
-            <textarea id="newComment" placeholder="${t.comment_placeholder}"></textarea>
+            <textarea id="newComment" class="input" placeholder="${t.comment_placeholder}"></textarea>
             <div class="comment-action">
                 <input type="hidden" id="parentId" value="0" />
                 <div class="cf-challenge" data-sitekey="${env.TURNSTILE_SITEKEY || ''}" data-theme="${theme}" style="display:none;"></div>
                 <div class="tooltip">
-            <button id="submitBtn" disabled>${t.submit_comment_btn}
+            <button id="submitBtn" class="btn btn-primary" type="button" disabled>${t.submit_comment_btn}
                         <span class="tooltiptext" id="submitTooltip">${t.notification_missing_input}</span>
                     </button>
             </div>
                 <div class="comment-tip">${t.comment_tip}</div>
             </div>
     </div>
-    <div class="comment-list" id="commentList">${t.loading}</div>
-    <!-- 通知栏 -->
-    <div id="notificationBar" class="notification-bar hidden">
+    <div class="comment-list" id="commentList" aria-live="polite">${t.loading}</div>
+    <!-- 通知 Toast -->
+    <div id="notificationBar" class="notification-bar hidden" role="status">
             <span id="notificationText"></span>
-                <span id="closeNotification" class="close-btn">×</span>
+                <button id="closeNotification" class="close-btn" type="button" aria-label="close">×</button>
         </div>
         <script>
-            const notificationBar = document.getElementById('notificationBar');
-            const notificationText = document.getElementById('notificationText');
-                const closeNotification = document.getElementById('closeNotification');
-            closeNotification.addEventListener('click', () => notificationBar.classList.add('hidden'));
-            function showNotification(msg) {
-                notificationText.textContent = msg;
-                notificationBar.classList.remove('hidden');
-            }
+            ${CLIENT_TOAST_JS(t)}
             let commentList =  document.getElementById('commentList');
             let comments = []; // 缓存评论数据
             async function loadComments() {
@@ -546,7 +744,7 @@ function escapeHtml(str) {
             function renderComments(comments) {
                     commentList.innerHTML = '';
                 if (comments.length === 0) {
-                        commentList.textContent = '${t.no_comments}';
+                    commentList.innerHTML = \`<div class="empty-state"><div class="empty-mark">❝</div><div>${t.no_comments}</div></div>\`;
                     return;
                 }
             const tree = buildCommentTree(comments);
@@ -561,18 +759,17 @@ function escapeHtml(str) {
             if (comment.hidden === 1) {
                 // 管理员可直接查看原文，普通用户默认折叠
                 if (authed) {
-                    // 管理员视角: 可看到原文 + 「隐藏/恢复」操作
+                    // 管理员视角: 可看到原文 + 「取消隐藏」操作
                     div.innerHTML = \`
-                    <div class="markdown-content markdown-body" style="border-left:2px solid #444; padding-left:8px;">
-                        [${t.comment_hidden}，${t.admin_panel_title}]<br/>
-                            \${comment.html_content}
-                        </div>
-                    <small style="color:#777;">\${comment.created_at || ''}</small>
-                        <span class="reply-btn" data-comment-id="\${comment.id}" style="text-decoration: none;">${t.reply_btn}</span>
-                            <span class="report-btn" onclick="reportComment(\${comment.id})" style="text-decoration: none;">${t.report_comment}</span>
-                            <span onclick="toggleHideComment(\${comment.id})" style="text-decoration: none;display: inline-block;cursor: pointer; margin-left: 10px;">
-                            ${t.unhide}
-                        </span>
+                    <div class="hidden-tag">${t.comment_hidden} · ${t.admin_panel_title}</div>
+                    <div class="markdown-content markdown-body admin-view">\${comment.html_content}</div>
+                    <div class="comment-meta">
+                        <span class="cid">#\${comment.id}</span>
+                        <small class="time">\${comment.created_at || ''}</small>
+                        <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
+                        <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
+                        <span class="act" onclick="toggleHideComment(\${comment.id})">${t.unhide}</span>
+                    </div>
                     \`;
                 } else {
                     // 普通用户: 仅显示「此评论已被隐藏」，点击「查看」再展开
@@ -583,9 +780,12 @@ function escapeHtml(str) {
                         </div>
                     <div class="hidden-content" style="display:none;">
                             <div class="markdown-content markdown-body">\${comment.html_content}</div>
-                        <small style="color:#777;">\${comment.created_at || ''}</small>
-                            <span class="reply-btn" data-comment-id="\${comment.id}"  style="text-decoration: none;">${t.reply_btn}</span>
-                        <span class="report-btn" onclick="reportComment(\${comment.id})" style="text-decoration: none;">${t.report_comment}</span>
+                        <div class="comment-meta">
+                            <span class="cid">#\${comment.id}</span>
+                            <small class="time">\${comment.created_at || ''}</small>
+                            <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
+                            <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
+                        </div>
                     </div>
                     \`;
                 }
@@ -593,11 +793,15 @@ function escapeHtml(str) {
                 // 未隐藏
                 div.innerHTML = \`
                         <div class="markdown-content markdown-body">\${comment.html_content}</div>
-                        <small style="color:#777;">\${comment.created_at || ''}</small>
-                            <span class="reply-btn" data-comment-id="\${comment.id}"  style="text-decoration: none;">${t.reply_btn}</span>
-                        <span class="report-btn" onclick="reportComment(\${comment.id})" style="text-decoration: none;">${t.report_comment}</span>
-                        <span class="like-btn" data-comment-id="\${comment.id}" onclick="likeComment(\${comment.id})" style="text-decoration: none;">\${comment.liked ? '${t.liked}': '${t.like}'}\${comment.likes > 0 ? \`(\${comment.likes})\`: ''}</span>
-                        \${authed ? \`<span onclick="toggleHideComment(\${comment.id})" style="text-decoration: none;display: inline-block;cursor: pointer; margin-left: 10px;">${t.hide}</span>  <span onclick="togglePinComment(\${comment.id})"  style="text-decoration: none;display: inline-block;cursor: pointer; margin-left: 10px;">\${comment.pinned ? '${t.unhide}' : '${t.hide}'}</span>\` : ''}
+                        <div class="comment-meta">
+                            \${comment.pinned ? \`<span class="pin-chip">${t.pin}</span>\` : ''}
+                            <span class="cid">#\${comment.id}</span>
+                            <small class="time">\${comment.created_at || ''}</small>
+                            <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
+                            <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
+                            <span class="act like-btn\${comment.liked ? ' liked' : ''}" data-comment-id="\${comment.id}" onclick="likeComment(\${comment.id})">\${comment.liked ? '${t.liked}' : '${t.like}'}\${comment.likes > 0 ? \` (\${comment.likes})\` : ''}</span>
+                            \${authed ? \`<span class="act" onclick="toggleHideComment(\${comment.id})">${t.hide}</span><span class="act" onclick="togglePinComment(\${comment.id})">\${comment.pinned ? '${t.unpin}' : '${t.pin}'}</span>\` : ''}
+                        </div>
                 \`;
             }
         // 若有子回复
@@ -663,7 +867,7 @@ function escapeHtml(str) {
                     if(!newCommentInput.value.trim()){
                             submitTooltip.textContent = '${t.notification_comment_missing_content}';
                     } else if(!cfChallenge.querySelector('[name="cf-turnstile-response"]')?.value){
-                            submitTooltip.textContent = '请完成验证';
+                            submitTooltip.textContent = '${t.verification_required}';
                     }
                 }
             }
@@ -796,38 +1000,6 @@ function escapeHtml(str) {
         // 初始化主题和语言
             document.documentElement.setAttribute('data-theme', '${theme}');
             document.documentElement.lang = '${lang}';
-            // 切换主题
-        const toggleThemeBtn = document.getElementById('toggleTheme');
-        if(toggleThemeBtn){
-        toggleThemeBtn.addEventListener('click', async () => {
-        const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
-        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-        const res = await fetch('/setTheme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: newTheme }) });
-        if (res.ok) {
-        document.documentElement.setAttribute('data-theme', newTheme);
-        toggleThemeBtn.textContent = newTheme === 'light' ? '${t.dark}' : '${t.light}';
-        } else {
-        showNotification('${t.notification_toggle_failed}：' + (await res.text()));
-        }
-        });
-        }
-
-        // 切换语言
-        const toggleLangBtn = document.getElementById('toggleLang');
-        if(toggleLangBtn){
-        toggleLangBtn.addEventListener('click', async () => {
-        const currentLang = document.documentElement.lang || 'zh-CN';
-        const newLang = currentLang === 'zh-CN' ? 'en' : 'zh-CN';
-        const res = await fetch('/setLang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: newLang }) });
-        if(res.ok){
-        document.documentElement.lang = newLang;
-        toggleLangBtn.textContent = newLang === 'zh-CN' ? 'EN' : '中文';
-            location.reload();
-        }   else {
-        showNotification('${t.notification_toggle_failed}：' + (await res.text()));
-        }
-        });
-        }
             function sendHeight() {
                   console.log("Sending iframe height");
                    window.parent.postMessage({
@@ -847,6 +1019,7 @@ function escapeHtml(str) {
 
         </script>
         <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    </div>
     </body>
     </html>
 `;
@@ -873,155 +1046,63 @@ function escapeHtml(str) {
  <!DOCTYPE html>
  <html lang="${lang}" data-theme="${theme}">
  <head>
- <meta charset="UTF-8">
  <title>${t.home_title}</title>
- <meta name="viewport" content="width=device-width, initial-scale=1.0">
- <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.0/github-markdown.min.css" crossorigin="anonymous">
- <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js" crossorigin="anonymous"></script>
- <style>
- body {
-     background: var(--bg-color); color: var(--text-color); font-family: sans-serif;
-     max-width: 800px; margin: 40px auto; padding: 20px;
- }
- h1 { margin-bottom: 20px; }
- a { color: var(--link-color); text-decoration: none; }
- a:hover { color: var(--link-hover-color); }
- ul { list-style: none; padding: 0; }
- li { margin-bottom: 10px; }
- 
- .hidden { display: none; }
- 
- .form-group {
-     display: flex; flex-direction: column; margin-bottom: 20px;
- }
- .form-group input {
-     background: var(--input-bg-color); border: 1px solid var(--border-color); padding: 10px; color: var(--text-color); font-size: 14px; margin-bottom: 10px;
- }
- .form-group button {
-     background: var(--button-bg-color); color: var(--button-text-color); border: none; padding: 10px; font-size: 14px; cursor: pointer;
-     transition: background 0.3s ease, transform 0.2s ease;
- }
- .form-group button:hover {
-     background: var(--button-hover-color); transform: scale(1.02);
- }
- 
- hr { border: none; border-bottom: 1px solid var(--border-color); margin: 20px 0; }
- 
- .notification-bar {
-     position: fixed; bottom: 0; left: 0; width: 100%; background: var(--notification-bg-color); color: var(--notification-text-color); padding: 10px 20px;
-     display: flex; align-items: center; justify-content: space-between; font-size: 14px; z-index: 9999;
- }
- .notification-bar.hidden { display: none; }
- .close-btn { cursor: pointer; margin-left: 20px; font-weight: bold; }
- .admin-section { margin-top: 30px; }
- 
- .table-like { width: 100%; border-collapse: collapse; }
- .table-like th, .table-like td { border: none; padding: 8px; text-align: left;} /*  去除表格边框 */
- .table-like th { background: var(--table-header-bg-color); }
- 
- @media (max-width: 600px) {
- body { margin: 20px auto; padding: 10px; }
- }
- 
- /* 深浅色主题 */
- :root {
-   --bg-color: #121212;
-   --text-color: #fff;
-   --link-color: #bbb;
-   --link-hover-color: #fff;
-   --input-bg-color: #1e1e1e;
-   --border-color: #444;
-   --button-bg-color: #333;
-   --button-text-color: #fff;
-   --button-hover-color: #444;
-   --notification-bg-color: #2a2a2a;
-     --notification-text-color: #fff;
-   --table-header-bg-color: #1e1e1e;
- 
- }
- 
- [data-theme="light"] {
-     --bg-color: #ffffff;
-     --text-color: #333;
-     --link-color: #555;
-   --link-hover-color: #000;
-     --input-bg-color: #eee;
-     --border-color: #ccc;
-   --button-bg-color: #ddd;
-     --button-text-color: #333;
-     --button-hover-color: #eee;
-     --notification-bg-color: #f0f0f0;
-     --notification-text-color: #333;
-       --table-header-bg-color: #eee;
- }
- .top-actions {
-     margin-bottom: 20px;
-     display: flex;
-     justify-content: flex-end;
- }
- .top-actions button {
-     background: var(--button-bg-color); color: var(--button-text-color); border: none; padding: 8px 12px; cursor: pointer; border-radius: 3px;
-     transition: background 0.3s ease, transform 0.2s ease;
-     margin-left: 10px;
- }
- 
- .top-actions button:hover {
-     background: var(--button-hover-color); transform: scale(1.02);
- }
- </style>
+ ${HEAD_ASSETS}
+ <style>${SHARED_CSS}</style>
  </head>
- <body>
- <div class="top-actions">
- <button id="toggleTheme">${theme === 'light' ? t.dark : t.light}</button>
- <button id="toggleLang">${lang === 'zh-CN' ? 'EN' : '中文'}</button>
+ <body data-theme="${theme}">
+ <div class="page page-admin">
+ <div class="top-actions reveal">
+ <button id="toggleTheme" class="btn btn-ghost" type="button">${theme === 'light' ? t.dark : t.light}</button>
+ <button id="toggleLang" class="btn btn-ghost" type="button">${lang === 'zh-CN' ? 'EN' : '中文'}</button>
  </div>
- <h1>${t.home_title}</h1>
- <!-- 通知栏 -->
- <div id="notificationBar" class="notification-bar hidden">
- <span id="notificationText"></span>
- <span id="closeNotification" class="close-btn">×</span>
- </div>
- 
+
  <div id="loginSection" class="${authed ? 'hidden' : ''}">
- <h2>${t.login_title}</h2>
- <div class="form-group">
- <input type="password" id="passwordInput" placeholder="${t.password_placeholder}" />
- <button id="loginBtn">${t.login_btn}</button>
+ <div class="login-card reveal">
+ <div class="kicker">Admin</div>
+ <h1 class="display">${t.login_title}</h1>
+ <div class="form-col">
+ <input type="password" id="passwordInput" class="input" placeholder="${t.password_placeholder}" />
+ <button id="loginBtn" class="btn btn-primary" type="button">${t.login_btn}</button>
  </div>
  </div>
- 
- <div id="adminSection" class="admin-section ${!authed ? 'hidden' : ''}">
- <h2>${t.admin_panel_title}</h2>
- <div>
- <h3>${t.area_list_title}</h3>
- <div id="areaList">${t.loading}</div>
  </div>
- 
- <hr />
- <h3>${t.create_area_title}</h3>
- <div class="form-group">
- <input type="text" id="areaName" placeholder="${t.area_name_placeholder}" />
- <input type="text" id="areaKey" placeholder="${t.area_key_placeholder}" />
- <textarea id="areaIntro" placeholder="${t.area_intro_placeholder}"
-          style="background:var(--input-bg-color);color:var(--text-color);border:1px solid var(--border-color);height:60px;font-size:14px;margin-bottom:10px;"></textarea>
- <button id="createAreaBtn">${t.create_btn}</button>
+
+ <!-- 通知 Toast -->
+ <div id="notificationBar" class="notification-bar hidden" role="status">
+ <span id="notificationText"></span>
+ <button id="closeNotification" class="close-btn" type="button" aria-label="close">×</button>
  </div>
- 
- <hr />
- <h3>${t.report_management_title}</h3>
- <div id="reportList">${t.loading}</div>
+
+ <div id="adminSection" class="${!authed ? 'hidden' : ''}">
+ <div class="kicker reveal">Console</div>
+ <h1 class="display reveal reveal-d1">${t.admin_panel_title}</h1>
+
+ <section class="section reveal reveal-d2">
+ <h2 class="section-title">${t.area_list_title}</h2>
+ <div class="table-wrap"><div id="areaList">${t.loading}</div></div>
+ </section>
+
+ <section class="section reveal reveal-d2">
+ <h2 class="section-title">${t.create_area_title}</h2>
+ <div class="form-col">
+ <input type="text" id="areaName" class="input" placeholder="${t.area_name_placeholder}" />
+ <input type="text" id="areaKey" class="input" placeholder="${t.area_key_placeholder}" />
+ <textarea id="areaIntro" class="input" placeholder="${t.area_intro_placeholder}"></textarea>
+ <div><button id="createAreaBtn" class="btn btn-primary" type="button">${t.create_btn}</button></div>
+ </div>
+ </section>
+
+ <section class="section reveal reveal-d3">
+ <h2 class="section-title">${t.report_management_title}</h2>
+ <div class="table-wrap"><div id="reportList">${t.loading}</div></div>
+ </section>
+ </div>
  </div>
  <script>
  const authed = ${authed ? 'true' : 'false'};
- const notificationBar = document.getElementById('notificationBar');
- const notificationText = document.getElementById('notificationText');
- const closeNotification = document.getElementById('closeNotification');
- closeNotification.addEventListener('click', () => notificationBar.classList.add('hidden'));
- function showNotification(msg) {
- notificationText.textContent = msg;
- notificationBar.classList.remove('hidden');
- }
- 
+ ${CLIENT_TOAST_JS(t)}
+
  if (authed) {
  // 加载管理信息
  fetchExtendedInfo();
@@ -1048,7 +1129,7 @@ function escapeHtml(str) {
      }
  });
  }
- 
+
  // 创建讨论区
  const createAreaBtn = document.getElementById('createAreaBtn');
  if (createAreaBtn) {
@@ -1077,7 +1158,7 @@ function escapeHtml(str) {
      }
  });
  }
- 
+
  async function fetchExtendedInfo() {
  // 获取管理端的详细信息
  const res = await fetch('/?_extendedInfo=1');
@@ -1090,53 +1171,51 @@ function escapeHtml(str) {
  renderAreaList(data.areas);
  renderReportList(data.reports);
  }
- 
+
  // 渲染讨论区列表
  function renderAreaList(areas) {
  const div = document.getElementById('areaList');
  if (areas.length === 0) {
- div.textContent = '${t.no_areas}';
+ div.innerHTML = \`<div class="empty-state empty-sm"><div class="empty-mark">❝</div><div>${t.no_areas}</div></div>\`;
  return;
  }
- 
+
  let html = \`
  <table class="table-like">
  <thead>
      <tr>
-         <th>${t.area_id}</th>
+         <th class="td-hide">${t.area_id}</th>
          <th>${t.area_name}</th>
          <th>${t.area_key}</th>
          <th>${t.area_hidden}</th>
-         <th>${t.area_intro}</th>
+         <th class="td-hide">${t.area_intro}</th>
          <th>${t.area_comments}</th>
          <th>${t.area_action}</th>
      </tr>
  </thead>
  <tbody>
  \`;
- 
+
  areas.forEach(a => {
  html += \`
  <tr>
-     <td>\${a.id}</td>
-     <td>\${a.name}</td>
-     <td>\${a.area_key}</td>
-     <td>\${a.hidden ? '${t.hide}' : '${t.unhide}'}</td>
-     <td style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-         \${a.intro || ''}
-     </td>
-     <td>\${a.comment_count}</td>
-     <td>
-         <a href="/area/\${encodeURIComponent(a.area_key)}" target="_blank">${t.view}</a>
-          <span onclick="toggleHideArea('\${encodeURIComponent(a.area_key)}')"  style="text-decoration: none;display: inline-block;cursor: pointer; margin-left: 10px;">
+     <td class="mono td-hide">\${a.id}</td>
+     <td class="td-name">\${a.name}</td>
+     <td class="mono td-key">\${a.area_key}</td>
+     <td>\${a.hidden ? \`<span class="chip chip-warn">${t.hide}</span>\` : \`<span class="chip chip-ok">OK</span>\`}</td>
+     <td class="td-intro td-hide">\${a.intro || '—'}</td>
+     <td class="mono">\${a.comment_count}</td>
+     <td class="td-actions">
+         <a class="act act-accent" href="/area/\${encodeURIComponent(a.area_key)}" target="_blank" rel="noopener">${t.view}</a>
+          <span class="act" onclick="toggleHideArea('\${encodeURIComponent(a.area_key)}')">
            \${a.hidden ? '${t.unhide}' : '${t.hide}'}
          </span>
-         <span onclick="deleteArea('\${encodeURIComponent(a.area_key)}')" style="text-decoration: none;display: inline-block;cursor: pointer; margin-left: 10px;">${t.delete}</span>
+         <span class="act act-danger" onclick="deleteArea('\${encodeURIComponent(a.area_key)}')">${t.delete}</span>
      </td>
  </tr>
  \`;
  });
- 
+
  html += \`
  </tbody>
  </table>
@@ -1147,18 +1226,18 @@ function escapeHtml(str) {
  function renderReportList(reports) {
  const div = document.getElementById('reportList');
  if (reports.length === 0) {
-   div.textContent = '${t.no_reports}';
+   div.innerHTML = \`<div class="empty-state empty-sm"><div class="empty-mark">❝</div><div>${t.no_reports}</div></div>\`;
    return;
  }
  let html = \`
  <table class="table-like">
  <thead>
      <tr>
-     <th>${t.report_id}</th>
+     <th class="td-hide">${t.report_id}</th>
      <th>${t.report_comment_id}</th>
-     <th>${t.report_content}</th>
+     <th class="td-hide">${t.report_content}</th>
      <th>${t.report_reason}</th>
-     <th>${t.report_created_at}</th>
+     <th class="td-hide">${t.report_created_at}</th>
      <th>${t.report_resolved}</th>
      <th>${t.area_action}</th>
      </tr>
@@ -1168,17 +1247,15 @@ function escapeHtml(str) {
  reports.forEach(r => {
  html += \`
  <tr>
-     <td>\${r.id}</td>
-     <td>\${r.comment_id}</td>
-     <td style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-     \${r.comment_content || ''}
-     </td>
+     <td class="mono td-hide">\${r.id}</td>
+     <td class="mono">\${r.comment_id}</td>
+     <td class="td-intro td-hide">\${r.comment_content || '—'}</td>
  <td>\${r.reason}</td>
- <td>\${r.created_at}</td>
- <td>\${r.resolved ? '${t.hide}' : '${t.unhide}'}</td>
- <td>
-     \${r.resolved ? '' : \`<span onclick="resolveReport(\${r.id})" style="text-decoration: none;display: inline-block;cursor: pointer; margin-left: 10px;">${t.resolve_report}</span>\`}
-     <span onclick="toggleHideComment(\${r.comment_id})" style="text-decoration: none;display: inline-block;cursor: pointer; margin-left: 10px;">${t.toggle_hide_comment}</span>
+ <td class="mono td-hide">\${r.created_at}</td>
+ <td>\${r.resolved ? \`<span class="chip chip-ok">${t.report_resolved}</span>\` : \`<span class="chip chip-warn">${t.pending}</span>\`}</td>
+ <td class="td-actions">
+     \${r.resolved ? '' : \`<span class="act act-accent" onclick="resolveReport(\${r.id})">${t.resolve_report}</span>\`}
+     <span class="act" onclick="toggleHideComment(\${r.comment_id})">${t.toggle_hide_comment}</span>
      </td>
  </tr>
  \`;
@@ -1189,7 +1266,7 @@ function escapeHtml(str) {
  \`;
  div.innerHTML = html;
  }
- 
+
  // 切换讨论区隐藏
  async function toggleHideArea(areaKey) {
  const res = await fetch('/admin/area/' + areaKey + '/toggleHide', { method: 'POST' });
@@ -1200,7 +1277,7 @@ function escapeHtml(str) {
    showNotification('${t.notification_toggle_failed}：' + (await res.text()));
  }
  }
- 
+
  // 切换单条评论隐藏
  async function toggleHideComment(commentId) {
  const res = await fetch('/admin/comment/' + commentId + '/toggleHide', { method: 'POST' });
@@ -1232,7 +1309,7 @@ function escapeHtml(str) {
      showNotification('${t.notification_delete_failed}：' + (await res.text()));
  }
  }
- 
+
  // 处理举报
  async function resolveReport(reportId) {
  const res = await fetch('/admin/reports/resolve/' + reportId, { method: 'POST' });
@@ -1243,35 +1320,8 @@ function escapeHtml(str) {
  showNotification('${t.notification_toggle_failed}：' + (await res.text()));
  }
  }
- 
- // 切换主题
- const toggleThemeBtn = document.getElementById('toggleTheme');
- toggleThemeBtn.addEventListener('click', async () => {
- const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
- const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
- const res = await fetch('/setTheme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: newTheme }) });
-  if (res.ok) {
-     document.documentElement.setAttribute('data-theme', newTheme);
-     toggleThemeBtn.textContent = newTheme === 'light' ? '${t.dark}' : '${t.light}';
-  }  else {
-     showNotification('${t.notification_toggle_failed}：' + (await res.text()));
- }
- });
- 
- // 切换语言
- const toggleLangBtn = document.getElementById('toggleLang');
- toggleLangBtn.addEventListener('click', async () => {
- const currentLang = document.documentElement.lang || 'zh-CN';
- const newLang = currentLang === 'zh-CN' ? 'en' : 'zh-CN';
- const res = await fetch('/setLang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: newLang }) });
- if(res.ok){
- document.documentElement.lang = newLang;
- toggleLangBtn.textContent = newLang === 'zh-CN' ? 'EN' : '中文';
-     location.reload();
- }   else {
- showNotification('${t.notification_toggle_failed}：' + (await res.text()));
- }
- });
+
+ ${CLIENT_TOGGLE_JS(t)}
  </script>
  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
  </body>
@@ -1294,43 +1344,43 @@ function escapeHtml(str) {
      }
      // 查询讨论区列表(包含评论数)
      const areasRes = await env.DB.prepare(`
- SELECT
- a.id,
- a.name,
- a.area_key,
- a.intro,
- a.hidden,
- (SELECT COUNT(*) FROM comments c WHERE c.area_key = a.area_key) as comment_count
- FROM comment_areas a
- ORDER BY a.id DESC
- `).all();
+SELECT
+a.id,
+a.name,
+a.area_key,
+a.intro,
+a.hidden,
+(SELECT COUNT(*) FROM comments c WHERE c.area_key = a.area_key) as comment_count
+FROM comment_areas a
+ORDER BY a.id DESC
+`).all();
      const areas = areasRes.results || [];
      // 查询举报列表(关联评论信息)
      const reportsRes = await env.DB.prepare(`
- SELECT
- r.id,
- r.comment_id,
- r.reason,
- r.created_at,
- r.resolved,
- c.content as comment_content
- FROM reports r
- LEFT JOIN comments c on c.id = r.comment_id
- ORDER BY r.id DESC
- `).all();
+SELECT
+r.id,
+r.comment_id,
+r.reason,
+r.created_at,
+r.resolved,
+c.content as comment_content
+FROM reports r
+LEFT JOIN comments c on c.id = r.comment_id
+ORDER BY r.id DESC
+`).all();
      const reports = reportsRes.results || [];
      return new Response(JSON.stringify({ areas, reports }), {
          status: 200,
          headers: { "Content-Type": "application/json;charset=UTF-8" }
      });
  }
- 
+
  /** 管理员登录 */
  async function handleLogin(request, env) {
      try {
          const data = await request.json();
          const password = data.password || '';
- 
+
          if (password === env.ADMIN_PASS) {
              // 密码正确 => 设置Cookie
              const res = new Response(JSON.stringify({ success: true }), {
@@ -1351,39 +1401,39 @@ function escapeHtml(str) {
          });
      }
  }
- 
+
  /** 管理员创建新的讨论区 */
  async function handleCreateCommentArea(request, env) {
      const cookie = parseCookie(request.headers.get("Cookie") || "");
      if (cookie.auth !== "1") {
          return new Response("Unauthorized", { status: 401 });
      }
- 
+
      const formData = await request.formData();
      const name = formData.get('area_name') || '';
      const key = formData.get('area_key') || '';
      const intro = formData.get('intro') || '';
- 
+
      if (!name || !key) {
          return new Response("名称或key为空", { status: 400 });
      }
- 
+
      await env.DB.prepare(`
- INSERT INTO comment_areas (name, area_key, intro) VALUES (?, ?, ?)
- `).bind(name, key, intro).run();
- 
+INSERT INTO comment_areas (name, area_key, intro) VALUES (?, ?, ?)
+`).bind(name, key, intro).run();
+
      return new Response("OK", { status: 200 });
  }
- 
+
  /** 展示单个讨论区页面（访客可见，若已隐藏则403） */
  async function handleCommentAreaPage(request, env, lang, theme) {
      const url = new URL(request.url);
       const areaKey = decodeURIComponent(url.pathname.replace(/^\/area\//, ''));
      const t = i18n[lang];
      const area = await env.DB.prepare(`
- SELECT * FROM comment_areas WHERE area_key = ?
- `).bind(areaKey).first();
- 
+SELECT * FROM comment_areas WHERE area_key = ?
+`).bind(areaKey).first();
+
      if (!area) {
          return new Response("讨论区不存在", { status: 404 });
      }
@@ -1396,225 +1446,47 @@ function escapeHtml(str) {
  <!DOCTYPE html>
  <html lang="${lang}" data-theme="${theme}">
  <head>
- <meta charset="UTF-8">
  <title>${escapeHtml(area.name)}</title>
- <meta name="viewport" content="width=device-width,initial-scale=1.0">
- <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.0/github-markdown.min.css" crossorigin="anonymous">
- <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js" crossorigin="anonymous"></script>
- <style>
- body {
-     background: var(--bg-color); color: var(--text-color); font-family: sans-serif;
-     max-width: 800px; margin: 40px auto; padding: 20px;
- }
- a { color: var(--link-color); text-decoration: none; }
- a:hover { color: var(--link-hover-color); }
- .hint { color: var(--hint-color); margin-bottom: 10px; }
- .comment-list { margin-top: 20px; }
- .comment-item {
-         margin-bottom: 15px; padding: 10px; background: var(--comment-bg-color); border-radius: 4px;
-         /* border: 1px solid var(--border-color); */
-     }
- .reply-item { margin-left: 20px; }
- .reply-btn, .report-btn, .like-btn {
-         margin-left: 10px; color: var(--hint-color); cursor: pointer; font-size: 12px;
-         display: inline-block;
- }
- .like-btn.liked {
-             color: var(--link-color);
- }
- .reply-box { margin-top: 5px; }
- .markdown-content { font-size: 14px; color: var(--comment-text-color); }
- .form-group {
- display:flex;flex-direction:row;align-items: flex-start;
- }
- .form-group textarea {
-     background: var(--input-bg-color); color: var(--text-color); border: 1px solid var(--border-color); padding: 8px; width: 100%; height: 60px;
-     resize: vertical; margin-bottom: 10px; font-size: 14px;
- }
- .form-group .comment-action {
- display:flex;flex-direction:column;justify-content: flex-end;align-items: flex-end;
- }
- .form-group button {
-         background: var(--button-bg-color); color: var(--button-text-color); border: none; padding: 6px 10px; cursor: pointer; border-radius: 3px;
-         transition: background 0.3s ease, transform 0.2s ease;
-         margin-left: 5px;
-         font-size: 12px;
-         white-space: nowrap;
- }
- .form-group button:hover {
-         background: var(--button-hover-color); transform: scale(1.02);
- }
- .form-group button[disabled] {
-     background: #ddd; /* 禁用状态时的背景色 */
-     color: #999; /* 禁用状态时的文字颜色 */
-     cursor: not-allowed; /* 禁用状态时的鼠标样式 */
- }
- .form-group button[disabled]:hover{
-   background: #ddd; /* 禁用状态时的背景色 */
-     color: #999; /* 禁用状态时的文字颜色 */
-      transform:none;
- }
- .comment-tip {
- font-size: 0.8em;
-     color: var(--hint-color);
-     margin-top: 5px;
-     white-space: nowrap;
- }
- .cf-challenge {
-     margin-bottom: 10px;
- }
- /* 悬浮文本 */
- .tooltip {
-         position: relative;
-         display: inline-block;
-     }
- .tooltip .tooltiptext {
-         visibility: hidden;
-         background-color: var(--hint-color);
-         color: var(--text-color);
-         text-align: center;
-         border-radius: 6px;
-         padding: 5px;
-         position: absolute;
-         z-index: 1;
-         bottom: 125%;
-         left: 50%;
-         margin-left: -60px;
-         font-size: 0.8em;
-         white-space: nowrap;
-         opacity: 0;
-     transition: opacity 0.3s;
-     }
-     .tooltip:hover .tooltiptext {
-         visibility: visible;
-         opacity: 1;
- }
- .notification-bar {
-         position: fixed; bottom: 0; left: 0; width: 100%; background: var(--notification-bg-color); color: var(--notification-text-color); padding: 10px 20px;
-         display: flex; align-items: center; justify-content: space-between; font-size: 14px; z-index: 9999;
- }
- .notification-bar.hidden { display: none; }
- .close-btn { cursor: pointer; margin-left: 20px; font-weight: bold; }
- 
- /* 隐藏评论时，仅显示占位/按钮 */
- .hidden-comment-placeholder {
-         font-style: italic;
-         color: var(--hint-color);
- }
- .show-btn {
-         color: var(--link-color);
-         margin-left: 8px;
-         cursor: pointer;
- }
- .show-btn:hover {
-         text-decoration: underline;
- }
- .show-comment-input {
-       margin-top: 10px;
-         text-align: left;
-     }
- .show-comment-input button {
-             background: var(--button-bg-color); color: var(--button-text-color); border: none; padding: 8px 12px; cursor: pointer; border-radius: 3px;
-             transition: background 0.3s ease, transform 0.2s ease;
-       margin-bottom: 10px;
-     }
- .show-comment-input button:hover {
-     background: var(--button-hover-color); transform: scale(1.02);
-     }
- /* 深浅色主题 */
-    :root {
-        --bg-color: #121212;
-         --text-color: #fff;
-       --link-color: #bbb;
-         --link-hover-color: #fff;
-       --input-bg-color: #1e1e1e;
-         --border-color: #444;
-         --button-bg-color: #333;
-         --button-text-color: #fff;
-     --button-hover-color: #444;
-         --notification-bg-color: #2a2a2a;
-         --notification-text-color: #fff;
-         --comment-bg-color: #1e1e1e;
-       --comment-text-color:#ccc;
-             --hint-color:#aaa;
-     }
- 
-     [data-theme="light"] {
-           --bg-color: #ffffff;
-         --text-color: #333;
-         --link-color: #555;
-       --link-hover-color: #000;
-         --input-bg-color: #eee;
-         --border-color: #ccc;
-     --button-bg-color: #ddd;
-         --button-text-color: #333;
-     --button-hover-color: #eee;
-         --notification-bg-color: #f0f0f0;
-         --notification-text-color: #333;
-          --comment-bg-color: #eee;
-         --comment-text-color:#555;
-       --hint-color:#777;
-     }
- .top-actions {
-   margin-bottom: 20px;
-     display: flex;
-     justify-content: flex-end;
- }
- .top-actions button {
-     background: var(--button-bg-color); color: var(--button-text-color); border: none; padding: 8px 12px; cursor: pointer; border-radius: 3px;
-     transition: background 0.3s ease, transform 0.2s ease;
-       margin-left: 10px;
-     }
-     
-     .top-actions button:hover {
-       background: var(--button-hover-color); transform: scale(1.02);
-     }
-         .markdown-content.markdown-body{
-         background-color: inherit;
-         }
- </style>
+ ${HEAD_ASSETS}
+ <style>${SHARED_CSS}</style>
  </head>
- <body>
+ <body data-theme="${theme}">
+ <div class="page">
+ <header class="reveal">
  <div class="top-actions">
- <button id="toggleTheme">${theme === 'light' ? t.dark : t.light}</button>
- <button id="toggleLang">${lang === 'zh-CN' ? 'EN' : '中文'}</button>
+ <button id="toggleTheme" class="btn btn-ghost" type="button">${theme === 'light' ? t.dark : t.light}</button>
+ <button id="toggleLang" class="btn btn-ghost" type="button">${lang === 'zh-CN' ? 'EN' : '中文'}</button>
  </div>
- <h1>${escapeHtml(area.name)}</h1>
- <div class="hint">${area.intro || ''}</div>
-     
- <div class="show-comment-input" id="showCommentInput">
- <button id="showInputBtn">${t.show_comment_input}</button>
+ <div class="kicker">${t.comment_title} · Comments</div>
+ <h1 class="display">${escapeHtml(area.name)}</h1>
+ <p class="hint">${area.intro || ''}</p>
+ </header>
+
+ <div class="show-comment-input reveal reveal-d1" id="showCommentInput">
+ <button id="showInputBtn" class="btn btn-ghost" type="button">✎ ${t.show_comment_input}</button>
  </div>
  <div id="commentForm" class="form-group" style="display: none;">
-     <textarea id="newComment" placeholder="${t.comment_placeholder}"></textarea>
+     <textarea id="newComment" class="input" placeholder="${t.comment_placeholder}"></textarea>
      <div class="comment-action">
          <input type="hidden" id="parentId" value="0" />
          <div class="cf-challenge" data-sitekey="${env.TURNSTILE_SITEKEY || ''}" data-theme="auto" style="display:none;"></div>
          <div class="tooltip">
-         <button id="submitBtn" disabled>${t.submit_comment_btn}
+         <button id="submitBtn" class="btn btn-primary" type="button" disabled>${t.submit_comment_btn}
              <span class="tooltiptext" id="submitTooltip">${t.notification_missing_input}</span>
          </button>
          </div>
          <div class="comment-tip">${t.comment_tip}</div>
      </div>
  </div>
-     
- <div class="comment-list" id="commentList">${t.loading}</div>
- <!-- 通知栏 -->
- <div id="notificationBar" class="notification-bar hidden">
+
+ <div class="comment-list reveal reveal-d2" id="commentList" aria-live="polite">${t.loading}</div>
+ <!-- 通知 Toast -->
+ <div id="notificationBar" class="notification-bar hidden" role="status">
      <span id="notificationText"></span>
-     <span id="closeNotification" class="close-btn">×</span>
+     <button id="closeNotification" class="close-btn" type="button" aria-label="close">×</button>
  </div>
- <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js" crossorigin="anonymous"></script>
  <script>
- const notificationBar = document.getElementById('notificationBar');
- const notificationText = document.getElementById('notificationText');
- const closeNotification = document.getElementById('closeNotification');
- closeNotification.addEventListener('click', () => notificationBar.classList.add('hidden'));
- function showNotification(msg) {
- notificationText.textContent = msg;
- notificationBar.classList.remove('hidden');
- }
+ ${CLIENT_TOAST_JS(t)}
  let commentList =  document.getElementById('commentList');
  let comments = []; // 缓存评论数据
  async function loadComments() {
@@ -1647,7 +1519,7 @@ function escapeHtml(str) {
  function renderComments(comments) {
  commentList.innerHTML = '';
  if (comments.length === 0) {
- commentList.textContent = '${t.no_comments}';
+ commentList.innerHTML = \`<div class="empty-state"><div class="empty-mark">❝</div><div>${t.no_comments}</div></div>\`;
  return;
  }
  const tree = buildCommentTree(comments);
@@ -1662,18 +1534,17 @@ function escapeHtml(str) {
  if (comment.hidden === 1) {
  // 管理员可直接查看原文，普通用户默认折叠
  if (authed) {
-     // 管理员视角: 可看到原文 + 「隐藏/恢复」操作
+     // 管理员视角: 可看到原文 + 「取消隐藏」操作
      div.innerHTML = \`
-         <div class="markdown-content markdown-body" style="border-left:2px solid #444; padding-left:8px;">
-         [${t.comment_hidden}，${t.admin_panel_title}]<br/>
-             \${comment.html_content}
+         <div class="hidden-tag">${t.comment_hidden} · ${t.admin_panel_title}</div>
+         <div class="markdown-content markdown-body admin-view">\${comment.html_content}</div>
+         <div class="comment-meta">
+             <span class="cid">#\${comment.id}</span>
+             <small class="time">\${comment.created_at || ''}</small>
+             <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
+             <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
+             <span class="act" onclick="toggleHideComment(\${comment.id})">${t.unhide}</span>
          </div>
-         <small style="color:#777;">\${comment.created_at || ''}</small>
-     <span class="reply-btn" data-comment-id="\${comment.id}" style="text-decoration: none;">${t.reply_btn}</span>
-         <span class="report-btn" onclick="reportComment(\${comment.id})" style="text-decoration: none;">${t.report_comment}</span>
-     <span onclick="toggleHideComment(\${comment.id})"  style="text-decoration: none;display: inline-block;cursor: pointer; margin-left: 10px;">
-             ${t.unhide}
-     </span>
      \`;
  } else {
      // 普通用户: 仅显示「此评论已被隐藏」，点击「查看」再展开
@@ -1684,9 +1555,12 @@ function escapeHtml(str) {
              </div>
          <div class="hidden-content" style="display:none;">
                  <div class="markdown-content markdown-body">\${comment.html_content}</div>
-             <small style="color:#777;">\${comment.created_at || ''}</small>
-             <span class="reply-btn" data-comment-id="\${comment.id}" style="text-decoration: none;">${t.reply_btn}</span>
-             <span class="report-btn" onclick="reportComment(\${comment.id})" style="text-decoration: none;">${t.report_comment}</span>
+             <div class="comment-meta">
+                 <span class="cid">#\${comment.id}</span>
+                 <small class="time">\${comment.created_at || ''}</small>
+                 <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
+                 <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
+             </div>
          </div>
          \`;
  }
@@ -1694,11 +1568,15 @@ function escapeHtml(str) {
  // 未隐藏
      div.innerHTML = \`
          <div class="markdown-content markdown-body">\${comment.html_content}</div>
-             <small style="color:#777;">\${comment.created_at || ''}</small>
-             <span class="reply-btn" data-comment-id="\${comment.id}" style="text-decoration: none;">${t.reply_btn}</span>
-             <span class="report-btn" onclick="reportComment(\${comment.id})" style="text-decoration: none;">${t.report_comment}</span>
-             <span class="like-btn" data-comment-id="\${comment.id}" onclick="likeComment(\${comment.id})" style="text-decoration: none;">\${comment.liked ? '${t.liked}': '${t.like}'}\${comment.likes > 0 ? \`(\${comment.likes})\`: ''}</span>
-             \${authed ? \`<span onclick="toggleHideComment(\${comment.id})" style="text-decoration: none;display: inline-block;cursor: pointer; margin-left: 10px;">${t.hide}</span>  <span onclick="togglePinComment(\${comment.id})" style="text-decoration: none;display: inline-block;cursor: pointer; margin-left: 10px;">\${comment.pinned ? '${t.unhide}' : '${t.hide}'}</span>\` : ''}
+         <div class="comment-meta">
+             \${comment.pinned ? \`<span class="pin-chip">${t.pin}</span>\` : ''}
+             <span class="cid">#\${comment.id}</span>
+             <small class="time">\${comment.created_at || ''}</small>
+             <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
+             <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
+             <span class="act like-btn\${comment.liked ? ' liked' : ''}" data-comment-id="\${comment.id}" onclick="likeComment(\${comment.id})">\${comment.liked ? '${t.liked}' : '${t.like}'}\${comment.likes > 0 ? \` (\${comment.likes})\` : ''}</span>
+             \${authed ? \`<span class="act" onclick="toggleHideComment(\${comment.id})">${t.hide}</span><span class="act" onclick="togglePinComment(\${comment.id})">\${comment.pinned ? '${t.unpin}' : '${t.pin}'}</span>\` : ''}
+         </div>
      \`;
  }
  // 若有子回复
@@ -1709,7 +1587,7 @@ function escapeHtml(str) {
  }
  return div;
  }
- 
+
  // 前端切换「已隐藏」评论的显示/折叠
  window.toggleHiddenContent = (trigger, commentId) => {
      const wrapper = trigger.closest('.hidden-comment-placeholder').nextElementSibling;
@@ -1718,7 +1596,7 @@ function escapeHtml(str) {
        wrapper.style.display = isHidden ? 'block' : 'none';
          trigger.textContent = isHidden ? '${t.collapse_comment}' : '${t.view_comment}';
  };
- 
+
  // 切换单条评论隐藏(仅管理员)
  window.toggleHideComment = async (commentId) => {
      const res = await fetch('/admin/comment/' + commentId + '/toggleHide', { method: 'POST' });
@@ -1764,11 +1642,11 @@ function escapeHtml(str) {
          if(!newCommentInput.value.trim()){
              submitTooltip.textContent = '${t.notification_comment_missing_content}';
          } else if(!cfChallenge.querySelector('[name="cf-turnstile-response"]')?.value){
-             submitTooltip.textContent = '请完成验证';
+             submitTooltip.textContent = '${t.verification_required}';
          }
      }
  }
- 
+
  newCommentInput.addEventListener('input', checkFormValidity);
  cfChallenge.addEventListener('DOMSubtreeModified', checkFormValidity);
  // 显示评论输入
@@ -1820,7 +1698,7 @@ function escapeHtml(str) {
              }
      }
  });
-    
+
  // 提交评论
  submitButton.addEventListener('click', async () => {
      const content = document.getElementById('newComment').value.trim();
@@ -1835,7 +1713,7 @@ function escapeHtml(str) {
      formData.append('content', content);
      formData.append('parent_id', parentId);
      formData.append('cf-turnstile-response', token);
-     
+
      const res = await fetch(location.pathname + '/comment', { method: 'POST', body: formData });
          if (res.ok) {
              document.getElementById('newComment').value = '';
@@ -1848,7 +1726,7 @@ function escapeHtml(str) {
        }
          comments = await res.json();
          renderComments(comments);
-         
+
        // 隐藏并重置 Turnstile
        const challengeDiv = document.querySelector('.cf-challenge');
            challengeDiv.style.display = 'none';
@@ -1896,46 +1774,16 @@ function escapeHtml(str) {
      showNotification('${t.notification_report_failed}：' + (await res.text()));
  }
  }
- 
+
  // 初始加载评论
  loadComments();
  // 初始化主题和语言
  document.documentElement.setAttribute('data-theme', '${theme}');
  document.documentElement.lang = '${lang}';
-  // 切换主题
- const toggleThemeBtn = document.getElementById('toggleTheme');
- if(toggleThemeBtn){
- toggleThemeBtn.addEventListener('click', async () => {
- const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
- const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
- const res = await fetch('/setTheme', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: newTheme }) });
- if (res.ok) {
- document.documentElement.setAttribute('data-theme', newTheme);
- toggleThemeBtn.textContent = newTheme === 'light' ? '${t.dark}' : '${t.light}';
- } else {
- showNotification('${t.notification_toggle_failed}：' + (await res.text()));
- }
- });
- }
- 
- // 切换语言
- const toggleLangBtn = document.getElementById('toggleLang');
- if(toggleLangBtn){
- toggleLangBtn.addEventListener('click', async () => {
- const currentLang = document.documentElement.lang || 'zh-CN';
- const newLang = currentLang === 'zh-CN' ? 'en' : 'zh-CN';
- const res = await fetch('/setLang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: newLang }) });
- if(res.ok){
- document.documentElement.lang = newLang;
- toggleLangBtn.textContent = newLang === 'zh-CN' ? 'EN' : '中文';
-     location.reload();
- }   else {
- showNotification('${t.notification_toggle_failed}：' + (await res.text()));
- }
- });
- }
+ ${CLIENT_TOGGLE_JS(t)}
  </script>
  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+ </div>
  </body>
  </html>
  `;
@@ -1947,7 +1795,7 @@ function escapeHtml(str) {
          }
      });
  }
-   
+
  /** 获取评论列表 (JSON) */
  async function handleGetComments(request, env) {
  const url = new URL(request.url);
@@ -1980,7 +1828,7 @@ function escapeHtml(str) {
      }
  });
  }
- 
+
  /** 发表评论(支持回复 + markdown) */
  async function handlePostComment(request, env) {
  const url = new URL(request.url);
@@ -1989,7 +1837,7 @@ function escapeHtml(str) {
  const content = formData.get('content') || '';
  const parentId = parseInt(formData.get('parent_id') || '0', 10);
  const token = formData.get('cf-turnstile-response');
- 
+
  if (!content) {
      return new Response("缺少评论内容", { status: 400 });
  }
@@ -2048,7 +1896,7 @@ function escapeHtml(str) {
  const commentId = parseInt(match[1], 10);
  const formData = await request.formData();
  const reason = formData.get('reason') || '';
- 
+
  if (!reason) {
      return new Response("缺少举报理由", { status: 400 });
  }
@@ -2184,7 +2032,7 @@ async function handleSetTheme(request, env) {
            status: 400,
            headers: {
                'Content-Type': 'application/json;charset=UTF-8',
-               'Access-Control-Allow-Origin': '*',
+                'Access-Control-Allow-Origin': '*',
                'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
                'Access-Control-Allow-Headers': 'Content-Type'
            }
