@@ -446,16 +446,32 @@ const i18n = {
     return cookies;
   }
 
-  /** 转义HTML，避免XSS */
+  /** 转义HTML，避免XSS。所有来自数据库/用户的文本进入模板前都必须过一遍。 */
 function escapeHtml(str) {
-    if (!str) return '';
-    return str
+    if (str === null || str === undefined || str === '') return '';
+    return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
   }
+
+  /** 内联 <script> 里的字符串字面量：JSON 转义，并把 < 变成 \u003c，防止 </script> 提前闭合 */
+  function jsString(value) {
+    return JSON.stringify(String(value === null || value === undefined ? '' : value))
+      .replace(/</g, '\\u003c');
+  }
+
+  /** 内联 onclick="fn('...')" 里的参数：encodeURIComponent 不转义单引号，这里补上 */
+  function jsArg(value) {
+    return encodeURIComponent(String(value === null || value === undefined ? '' : value))
+      .replace(/'/g, '%27');
+  }
+
+  // 评论与举报理由的长度上限（服务端强制，前端 maxlength 只是提示）
+  const MAX_COMMENT_LENGTH = 2000;
+  const MAX_REPORT_REASON = 300;
 
   /**
    * 轻量 Markdown 渲染（服务端完成，不增加任何客户端请求）。
@@ -467,20 +483,19 @@ function escapeHtml(str) {
   function parseMarkdown(md) {
     if (!md) return '';
     let s = escapeHtml(String(md));
-    // 代码块最先抽出，避免内部内容被后面的规则改写
-    const blocks = [];
-    s = s.replace(/```([\s\S]*?)```/g, (_, code) => {
-      blocks.push(`<pre><code>${code.replace(/^\n+|\n+$/g, '')}</code></pre>`);
-      return `\u0000B${blocks.length - 1}\u0000`;
-    });
-    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
-    s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    // 代码块 / 行内代码 / 链接先抽成占位符，避免里面的 * 和括号被后续规则改写
+    const stash = [];
+    const hold = (html) => `\u0000${stash.push(html) - 1}\u0000`;
+    s = s.replace(/```([\s\S]*?)```/g, (_, code) =>
+      hold(`<pre><code>${code.replace(/^\n+|\n+$/g, '')}</code></pre>`));
+    s = s.replace(/`([^`\n]+)`/g, (_, code) => hold(`<code>${code}</code>`));
     // 只放行 http/https，javascript: / data: 之类原样当文本
     s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
-      '<a href="$2" target="_blank" rel="nofollow noopener noreferrer">$1</a>');
+      (_, text, href) => hold(`<a href="${href}" target="_blank" rel="nofollow noopener noreferrer">${text}</a>`));
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
     s = s.replace(/\r?\n/g, '<br>');
-    s = s.replace(/\u0000B(\d+)\u0000/g, (_, i) => blocks[Number(i)]);
+    s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => stash[Number(i)] || '');
     return s;
   }
 
@@ -643,6 +658,15 @@ function escapeHtml(str) {
    * 客户端公共 JS 片段：通知 Toast + 主题/语言切换
    * ============================================================ */
   const CLIENT_TOAST_JS = (t) => `
+            /* 所有拼进 innerHTML 的动态文本都要先过这个函数（评论内容、举报理由、讨论区名称/介绍） */
+            function escHtml(v) {
+                return String(v === null || v === undefined ? '' : v)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
             const notificationBar = document.getElementById('notificationBar');
             const notificationText = document.getElementById('notificationText');
             const closeNotification = document.getElementById('closeNotification');
@@ -722,7 +746,7 @@ function escapeHtml(str) {
     <button id="showInputBtn" class="btn btn-ghost" type="button">✎ ${t.show_comment_input}</button>
     </div>
     <div id="commentForm" class="form-group" style="display: none;">
-            <textarea id="newComment" class="input" placeholder="${t.comment_placeholder}"></textarea>
+            <textarea id="newComment" class="input" maxlength="2000" placeholder="${t.comment_placeholder}"></textarea>
             <div class="comment-action">
                 <input type="hidden" id="parentId" value="0" />
                 <div class="cf-challenge" data-sitekey="${env.TURNSTILE_SITEKEY || ''}" data-theme="${theme}" style="display:none;"></div>
@@ -742,13 +766,15 @@ function escapeHtml(str) {
         </div>
         <script>
             ${CLIENT_TOAST_JS(t)}
+            /* 讨论区 key 来自 URL，直接拼进脚本字符串会破坏语法；统一用 JSON 转义后的常量 */
+            const AREA_PATH = ${jsString('/area/' + encodeURIComponent(areaKey))};
             let commentList =  document.getElementById('commentList');
             let comments = []; // 缓存评论数据
             async function loadComments() {
                 commentList.textContent = '${t.loading}';
                 let res;
                 try {
-                    res = await fetch('/area/${areaKey}/comments');
+                    res = await fetch(AREA_PATH + '/comments');
                 } catch (err) {
                     /* 请求根本没到达服务器：给出可执行的提示，而不是永远停在“加载中” */
                     console.warn('[cf-comment] 评论加载失败', err);
@@ -773,10 +799,11 @@ function escapeHtml(str) {
                 list.forEach(c => { map[c.id] = { ...c, replies: [] }; });
                 const roots = [];
                 list.forEach(c => {
-                    if (c.parent_id && c.parent_id !== 0) {
-                    map[c.parent_id]?.replies.push(map[c.id]);
+                    // 父评论可能已被隐藏或删除：这条回复仍要显示出来，不能让它在页面上凭空消失
+                    if (c.parent_id && c.parent_id !== 0 && map[c.parent_id]) {
+                        map[c.parent_id].replies.push(map[c.id]);
                     } else {
-                            roots.push(map[c.id]);
+                        roots.push(map[c.id]);
                     }
             });
                 return roots;
@@ -808,7 +835,7 @@ function escapeHtml(str) {
                     <div class="markdown-content markdown-body admin-view">\${comment.html_content}</div>
                     <div class="comment-meta">
                         <span class="cid">#\${comment.id}</span>
-                        <small class="time">\${comment.created_at || ''}</small>
+                        <small class="time">\${escHtml(comment.created_at)}</small>
                         <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
                         <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
                         <span class="act" onclick="toggleHideComment(\${comment.id})">${t.unhide}</span>
@@ -825,7 +852,7 @@ function escapeHtml(str) {
                             <div class="markdown-content markdown-body">\${comment.html_content}</div>
                         <div class="comment-meta">
                             <span class="cid">#\${comment.id}</span>
-                            <small class="time">\${comment.created_at || ''}</small>
+                            <small class="time">\${escHtml(comment.created_at)}</small>
                             <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
                             <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
                         </div>
@@ -839,7 +866,7 @@ function escapeHtml(str) {
                         <div class="comment-meta">
                             \${comment.pinned ? \`<span class="pin-chip">${t.pin}</span>\` : ''}
                             <span class="cid">#\${comment.id}</span>
-                            <small class="time">\${comment.created_at || ''}</small>
+                            <small class="time">\${escHtml(comment.created_at)}</small>
                             <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
                             <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
                             <span class="act like-btn\${comment.liked ? ' liked' : ''}" data-comment-id="\${comment.id}" onclick="likeComment(\${comment.id})">\${comment.liked ? '${t.liked}' : '${t.like}'}\${comment.likes > 0 ? \` (\${comment.likes})\` : ''}</span>
@@ -989,12 +1016,26 @@ function escapeHtml(str) {
                     formData.append('content', content);
                     formData.append('parent_id', parentId);
                     formData.append('cf-turnstile-response', token);
-                const res = await fetch('/area/${areaKey}/comment', { method: 'POST', body: formData });
+                // 防连点：提交期间按钮保持禁用，避免同一段内容发两遍
+                if (submitButton.dataset.sending === '1') return;
+                submitButton.dataset.sending = '1';
+                submitButton.disabled = true;
+                let res;
+                try {
+                    res = await fetch(AREA_PATH + '/comment', { method: 'POST', body: formData });
+                } catch (err) {
+                    showNotification('${t.notification_comment_submit_failed}：' + err.message);
+                    submitButton.dataset.sending = '0';
+                    submitButton.disabled = false;
+                    return;
+                }
+                submitButton.dataset.sending = '0';
+                submitButton.disabled = false;
                     if (res.ok) {
                         document.getElementById('newComment').value = '';
                         document.getElementById('parentId').value = '0';
                             // 重新获取评论
-                        const res = await fetch('/area/${areaKey}/comments');
+                        const res = await fetch(AREA_PATH + '/comments');
                         if (!res.ok) {
                                 showNotification('${t.notification_comment_submit_failed}：' + (await res.text()));
                                 return;
@@ -1014,7 +1055,7 @@ function escapeHtml(str) {
                 });
             // 点赞评论
             window.likeComment = async (commentId) => {
-                    const res = await fetch('/area/${areaKey}/comment/' + commentId + '/like', { method: 'POST' });
+                    const res = await fetch(AREA_PATH + '/comment/' + commentId + '/like', { method: 'POST' });
                     if (res.ok) {
                         // 计数以服务端为准：点赞是 toggle，同一访客再点即取消
                         let data = null;
@@ -1040,7 +1081,7 @@ function escapeHtml(str) {
                 if (!reason) return;
                 const formData = new FormData();
                 formData.append('reason', reason);
-            const res = await fetch('/area/${areaKey}/comment/' + commentId + '/report', {
+            const res = await fetch(AREA_PATH + '/comment/' + commentId + '/report', {
                     method: 'POST',
                         body: formData
                 });
@@ -1059,7 +1100,7 @@ function escapeHtml(str) {
                    window.parent.postMessage({
                     type: 'iframe-resize',
                     height: document.documentElement.scrollHeight,
-                    id: '${areaKey}'
+                    id: ${jsString(areaKey)}
                    }, '*'); // Target all origins - careful in production
                   }
                window.onload = function() {
@@ -1254,17 +1295,17 @@ function escapeHtml(str) {
  html += \`
  <tr>
      <td class="mono td-hide">\${a.id}</td>
-     <td class="td-name">\${a.name}</td>
-     <td class="mono td-key">\${a.area_key}</td>
+     <td class="td-name">\${escHtml(a.name)}</td>
+     <td class="mono td-key">\${escHtml(a.area_key)}</td>
      <td>\${a.hidden ? \`<span class="chip chip-warn">${t.hide}</span>\` : \`<span class="chip chip-ok">OK</span>\`}</td>
-     <td class="td-intro td-hide">\${a.intro || '—'}</td>
+     <td class="td-intro td-hide">\${escHtml(a.intro) || '—'}</td>
      <td class="mono">\${a.comment_count}</td>
      <td class="td-actions">
          <a class="act act-accent" href="/area/\${encodeURIComponent(a.area_key)}" target="_blank" rel="noopener">${t.view}</a>
-          <span class="act" onclick="toggleHideArea('\${encodeURIComponent(a.area_key)}')">
+          <span class="act" onclick="toggleHideArea('\${jsArg(a.area_key)}')">
            \${a.hidden ? '${t.unhide}' : '${t.hide}'}
          </span>
-         <span class="act act-danger" onclick="deleteArea('\${encodeURIComponent(a.area_key)}')">${t.delete}</span>
+         <span class="act act-danger" onclick="deleteArea('\${jsArg(a.area_key)}')">${t.delete}</span>
      </td>
  </tr>
  \`;
@@ -1303,9 +1344,9 @@ function escapeHtml(str) {
  <tr>
      <td class="mono td-hide">\${r.id}</td>
      <td class="mono">\${r.comment_id}</td>
-     <td class="td-intro td-hide">\${r.comment_content || '—'}</td>
- <td>\${r.reason}</td>
- <td class="mono td-hide">\${r.created_at}</td>
+     <td class="td-intro td-hide">\${escHtml(r.comment_content) || '—'}</td>
+ <td>\${escHtml(r.reason)}</td>
+ <td class="mono td-hide">\${escHtml(r.created_at)}</td>
  <td>\${r.resolved ? \`<span class="chip chip-ok">${t.report_resolved}</span>\` : \`<span class="chip chip-warn">${t.pending}</span>\`}</td>
  <td class="td-actions">
      \${r.resolved ? '' : \`<span class="act act-accent" onclick="resolveReport(\${r.id})">${t.resolve_report}</span>\`}
@@ -1464,13 +1505,19 @@ ORDER BY r.id DESC
      }
 
      const formData = await request.formData();
-     const name = formData.get('area_name') || '';
-     const key = formData.get('area_key') || '';
-     const intro = formData.get('intro') || '';
+     const name = String(formData.get('area_name') || '').trim();
+     const key = String(formData.get('area_key') || '').trim();
+     const intro = String(formData.get('intro') || '').trim();
 
      if (!name || !key) {
          return new Response("名称或key为空", { status: 400 });
      }
+     // key 会出现在 URL、内联脚本和 onclick 里：只允许安全字符，从源头避免转义问题
+     if (!/^[A-Za-z0-9_.\-\u4e00-\u9fa5]{1,64}$/.test(key)) {
+         return new Response("Key 只能包含中英文、数字、点、下划线和短横线，长度 1-64", { status: 400 });
+     }
+     if (name.length > 120) return new Response("名称过长（最多 120 字）", { status: 400 });
+     if (intro.length > 500) return new Response("介绍过长（最多 500 字）", { status: 400 });
 
      // area_key 上有 UNIQUE 约束：重复时 D1 会抛异常。不接住的话 Worker 直接 500，
      // 管理页只会看到 Cloudflare 的错误页，不知道是自己填了重复的 key。
@@ -1524,14 +1571,14 @@ SELECT * FROM comment_areas WHERE area_key = ?
  </div>
  <div class="kicker">${t.comment_title} · Comments</div>
  <h1 class="display">${escapeHtml(area.name)}</h1>
- <p class="hint">${area.intro || ''}</p>
+ <p class="hint">${escapeHtml(area.intro)}</p>
  </header>
 
  <div class="show-comment-input reveal reveal-d1" id="showCommentInput">
  <button id="showInputBtn" class="btn btn-ghost" type="button">✎ ${t.show_comment_input}</button>
  </div>
  <div id="commentForm" class="form-group" style="display: none;">
-     <textarea id="newComment" class="input" placeholder="${t.comment_placeholder}"></textarea>
+     <textarea id="newComment" class="input" maxlength="2000" placeholder="${t.comment_placeholder}"></textarea>
      <div class="comment-action">
          <input type="hidden" id="parentId" value="0" />
          <div class="cf-challenge" data-sitekey="${env.TURNSTILE_SITEKEY || ''}" data-theme="auto" style="display:none;"></div>
@@ -1583,10 +1630,11 @@ SELECT * FROM comment_areas WHERE area_key = ?
      list.forEach(c => { map[c.id] = { ...c, replies: [] }; });
      const roots = [];
      list.forEach(c => {
-         if (c.parent_id && c.parent_id !== 0) {
-             map[c.parent_id]?.replies.push(map[c.id]);
+         // 父评论可能已被隐藏或删除：这条回复仍要显示出来，不能让它在页面上凭空消失
+         if (c.parent_id && c.parent_id !== 0 && map[c.parent_id]) {
+             map[c.parent_id].replies.push(map[c.id]);
          } else {
-                 roots.push(map[c.id]);
+             roots.push(map[c.id]);
          }
      });
      return roots;
@@ -1618,7 +1666,7 @@ SELECT * FROM comment_areas WHERE area_key = ?
          <div class="markdown-content markdown-body admin-view">\${comment.html_content}</div>
          <div class="comment-meta">
              <span class="cid">#\${comment.id}</span>
-             <small class="time">\${comment.created_at || ''}</small>
+             <small class="time">\${escHtml(comment.created_at)}</small>
              <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
              <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
              <span class="act" onclick="toggleHideComment(\${comment.id})">${t.unhide}</span>
@@ -1635,7 +1683,7 @@ SELECT * FROM comment_areas WHERE area_key = ?
                  <div class="markdown-content markdown-body">\${comment.html_content}</div>
              <div class="comment-meta">
                  <span class="cid">#\${comment.id}</span>
-                 <small class="time">\${comment.created_at || ''}</small>
+                 <small class="time">\${escHtml(comment.created_at)}</small>
                  <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
                  <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
              </div>
@@ -1649,7 +1697,7 @@ SELECT * FROM comment_areas WHERE area_key = ?
          <div class="comment-meta">
              \${comment.pinned ? \`<span class="pin-chip">${t.pin}</span>\` : ''}
              <span class="cid">#\${comment.id}</span>
-             <small class="time">\${comment.created_at || ''}</small>
+             <small class="time">\${escHtml(comment.created_at)}</small>
              <span class="act reply-btn" data-comment-id="\${comment.id}">${t.reply_btn}</span>
              <span class="act report-btn" onclick="reportComment(\${comment.id})">${t.report_comment}</span>
              <span class="act like-btn\${comment.liked ? ' liked' : ''}" data-comment-id="\${comment.id}" onclick="likeComment(\${comment.id})">\${comment.liked ? '${t.liked}' : '${t.like}'}\${comment.likes > 0 ? \` (\${comment.likes})\` : ''}</span>
@@ -1801,7 +1849,21 @@ SELECT * FROM comment_areas WHERE area_key = ?
      formData.append('parent_id', parentId);
      formData.append('cf-turnstile-response', token);
 
-     const res = await fetch(location.pathname + '/comment', { method: 'POST', body: formData });
+     // 防连点：提交期间按钮保持禁用，避免同一段内容发两遍
+     if (submitButton.dataset.sending === '1') return;
+     submitButton.dataset.sending = '1';
+     submitButton.disabled = true;
+     let res;
+     try {
+         res = await fetch(location.pathname + '/comment', { method: 'POST', body: formData });
+     } catch (err) {
+         showNotification('${t.notification_comment_submit_failed}：' + err.message);
+         submitButton.dataset.sending = '0';
+         submitButton.disabled = false;
+         return;
+     }
+     submitButton.dataset.sending = '0';
+     submitButton.disabled = false;
          if (res.ok) {
              document.getElementById('newComment').value = '';
              document.getElementById('parentId').value = '0';
@@ -1924,12 +1986,20 @@ SELECT * FROM comment_areas WHERE area_key = ?
  const url = new URL(request.url);
  const areaKey = decodeURIComponent(url.pathname.replace(/^\/area\/|\/comment$/g, ''));
  const formData = await request.formData();
- const content = formData.get('content') || '';
- const parentId = parseInt(formData.get('parent_id') || '0', 10);
+ // 去掉控制字符、统一换行；长度由服务端强制（前端 maxlength 可被绕过）
+ const content = String(formData.get('content') || '')
+     .replace(/\r\n?/g, '\n')
+     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+     .trim();
+ let parentId = Number.parseInt(formData.get('parent_id') || '0', 10);
+ if (!Number.isFinite(parentId) || parentId < 0) parentId = 0;
  const token = formData.get('cf-turnstile-response');
 
  if (!content) {
      return new Response("缺少评论内容", { status: 400 });
+ }
+ if (content.length > MAX_COMMENT_LENGTH) {
+     return new Response(`评论内容过长（最多 ${MAX_COMMENT_LENGTH} 字）`, { status: 400 });
  }
  // Turnstile
  if (env.TURNSTILE_SECRET_KEY) {
@@ -1954,6 +2024,19 @@ SELECT * FROM comment_areas WHERE area_key = ?
  }
  if (area.hidden === 1) {
      return new Response("该讨论区不可用", { status: 403 });
+ }
+ // 回复必须指向同一讨论区里存在的评论。否则前端按 parent_id 组树时找不到父节点，
+ // 这条回复会“发表成功”却永远不显示（历史上就这么丢过评论）。
+ if (parentId) {
+     const parent = await env.DB.prepare(
+         "SELECT id, hidden FROM comments WHERE id=? AND area_key=?"
+     ).bind(parentId, areaKey).first();
+     if (!parent) {
+         return new Response("要回复的评论不存在（可能已被删除或来自其他讨论区）", { status: 404 });
+     }
+     if (parent.hidden === 1) {
+         return new Response("该评论已被隐藏，无法回复", { status: 403 });
+     }
  }
  // 插入数据库 (默认 hidden=0, likes=0, pinned=0)
  await env.DB.prepare(`
@@ -2005,19 +2088,24 @@ SELECT * FROM comment_areas WHERE area_key = ?
  }
  await ensureLikeSchema(env);
  const voter = voterFingerprint(request);
- // 已赞过 → 这次是取消；没赞过 → 这次是点赞
+ // 已赞过 → 这次是取消；没赞过 → 这次是点赞。
+ // 计数只在去重表真正发生变化时调整，避免并发双击把 likes 加/减两次。
  const existing = await env.DB.prepare(
      "SELECT 1 AS x FROM comment_likes WHERE comment_id=? AND voter=?"
  ).bind(commentId, voter).first();
  let liked;
  if (existing) {
-     await env.DB.prepare("DELETE FROM comment_likes WHERE comment_id=? AND voter=?").bind(commentId, voter).run();
-     await env.DB.prepare("UPDATE comments SET likes = CASE WHEN likes > 0 THEN likes - 1 ELSE 0 END WHERE id=?").bind(commentId).run();
+     const del = await env.DB.prepare("DELETE FROM comment_likes WHERE comment_id=? AND voter=?").bind(commentId, voter).run();
      liked = false;
+     if (del && del.meta && del.meta.changes) {
+         await env.DB.prepare("UPDATE comments SET likes = CASE WHEN likes > 0 THEN likes - 1 ELSE 0 END WHERE id=?").bind(commentId).run();
+     }
  } else {
-     await env.DB.prepare("INSERT OR IGNORE INTO comment_likes (comment_id, voter) VALUES (?, ?)").bind(commentId, voter).run();
-     await env.DB.prepare("UPDATE comments SET likes = likes + 1 WHERE id=?").bind(commentId).run();
+     const ins = await env.DB.prepare("INSERT OR IGNORE INTO comment_likes (comment_id, voter) VALUES (?, ?)").bind(commentId, voter).run();
      liked = true;
+     if (ins && ins.meta && ins.meta.changes) {
+         await env.DB.prepare("UPDATE comments SET likes = likes + 1 WHERE id=?").bind(commentId).run();
+     }
  }
  const now = await env.DB.prepare("SELECT likes FROM comments WHERE id=?").bind(commentId).first();
  return new Response(JSON.stringify({ liked, likes: Number(now && now.likes) || 0 }), {
@@ -2033,10 +2121,15 @@ SELECT * FROM comment_areas WHERE area_key = ?
  }
  const commentId = parseInt(match[1], 10);
  const formData = await request.formData();
- const reason = formData.get('reason') || '';
+ const reason = String(formData.get('reason') || '')
+     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+     .trim();
 
  if (!reason) {
      return new Response("缺少举报理由", { status: 400 });
+ }
+ if (reason.length > MAX_REPORT_REASON) {
+     return new Response(`举报理由过长（最多 ${MAX_REPORT_REASON} 字）`, { status: 400 });
  }
  // 检查评论是否存在
  const comment = await env.DB.prepare("SELECT id FROM comments WHERE id=?").bind(commentId).first();

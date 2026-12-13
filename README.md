@@ -255,7 +255,7 @@ Your Worker will not function correctly yet without additional configurations.
 3. **创建**: 点击“创建”完成讨论区创建。  
    **Create**: Click “Create” to finalize creating the discussion area.
 
-> **注意**: `area_key` 创建后无法更改，且会用于 URL 中区分不同讨论区，请谨慎设置。  
+> **注意**: `area_key` 创建后无法更改，且会用于 URL 中区分不同讨论区，请谨慎设置。只允许中英文、数字、点、下划线和短横线（1–64 字符）。  
 > **Note**: Once created, the `area_key` cannot be changed. It’s used in the URL to distinguish different discussion areas, so choose carefully.
 
 ---
@@ -290,8 +290,8 @@ Your Worker will not function correctly yet without additional configurations.
 1. **输入评论**: 在讨论区页面，你可以在文本框中输入评论内容。支持简单 Markdown（`**粗体**`、`*斜体*`、`` `代码` ``、`[文字](https://…)`），HTML 标签会被转义成纯文本。  
    **Enter Comment**: On the discussion area page you can write a comment. A small Markdown subset is supported (`**bold**`, `*italic*`, `` `code` ``, `[text](https://…)`); HTML tags are escaped and shown as plain text.
 
-2. **提交评论**: 点击“提交评论”按钮完成发布。  
-   **Submit Comment**: Click the “Submit Comment” button to post it.
+2. **提交评论**: 点击“提交评论”按钮完成发布。单条评论最多 2000 字，服务端会拒绝超长内容。  
+   **Submit Comment**: Click the “Submit Comment” button to post it. Comments are capped at 2000 characters server-side.
 
 3. **不可删除**: 评论发布后无法删除。  
    **Immutable**: After posting, the comment cannot be deleted.
@@ -322,8 +322,8 @@ Your Worker will not function correctly yet without additional configurations.
 1. **点击“举报”**: 在评论旁找到“举报”按钮并点击。  
    **Click "Report"**: Locate the “Report” button next to a comment and click it.
 
-2. **填写举报理由**: 输入举报原因并确认提交。  
-   **Fill in Reason**: Enter the reason for reporting and confirm to submit.
+2. **填写举报理由**: 输入举报原因并确认提交（最多 300 字，后台按纯文本显示）。  
+   **Fill in Reason**: Enter the reason (max 300 characters; shown as plain text in the admin panel) and confirm to submit.
 
 ---
 
