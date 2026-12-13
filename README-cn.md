@@ -252,8 +252,8 @@ Cloudflare Turnstile 验证。
 环境变量
 变量名	描述	是否必须
 ADMIN_PASS	管理员界面的登录密码	是
-TURNSTILE_SITEKEY	Cloudflare Turnstile 站点密钥	是
-TURNSTILE_SECRET_KEY	Cloudflare Turnstile 密钥	是
+TURNSTILE_SITEKEY	Cloudflare Turnstile 站点密钥	否（不配则跳过人机验证，评论直接可提交）
+TURNSTILE_SECRET_KEY	Cloudflare Turnstile 密钥	否（只有配了它，服务端才会校验令牌）
 wrangler.toml 配置
 name = "comment-system-worker"
 main = "src/index.js"
@@ -286,6 +286,19 @@ comment-system/
 ├── wrangler.toml     # Cloudflare 配置
 └── migrations/       # D1 数据库迁移
     └── init.sql      # 数据库初始化的 SQL 文件
+
+## 故障排查
+
+**评论列表一直停在「加载中…」**
+早先的版本里 `loadComments()` 没有 `try/catch`，只要请求在传输层失败（断网、DNS、扩展拦截、连接被重置），列表就会永远停在「加载中」且没有任何提示。现在会显示「评论加载失败，请检查网络后刷新重试」，原始错误同时打到控制台。若仍出现，按 F12 → Network 看 `.../comments` 这条请求的状态码或 `(blocked)`。
+
+**提交时提示「人机验证」但看不到验证框**
+检查 `TURNSTILE_SITEKEY` 是否配在 **Worker 的变量**里（注意本项目的变量名是 `TURNSTILE_SITEKEY`，中间没有下划线；播放器那边叫 `TURNSTILE_SITE_KEY`，两者不能混用）。没配 sitekey 时页面不会渲染验证框，也不会拦截提交。Turnstile 脚本来自 `challenges.cloudflare.com`，该域名在部分网络下不可达。
+
+**评论页整页空白 / 按钮全部无反应**
+这是内联脚本语法错误导致整段 JS 不执行，通常发生在手工改过模板之后。用 `node --check` 检查渲染出的 HTML 内联脚本，或直接使用仓库当前版本。
+
+---
 
 ## 贡献指南
 

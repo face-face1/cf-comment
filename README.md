@@ -381,7 +381,7 @@ Your Worker will not function correctly yet without additional configurations.
     | 变量名 (Name)           | 描述 (Description)                           | 是否必须 (Required) |
     |-------------------------|----------------------------------------------|---------------------|
     | `ADMIN_PASS`           | 管理员登录密码                                | 是 (Yes)           |
-    | `TURNSTILE_SITEKEY`    | Cloudflare Turnstile 站点密钥                | 是 (Yes)           |
+    | `TURNSTILE_SITEKEY`    | Cloudflare Turnstile 站点密钥                | 否 (No，不配则跳过验证) |
     | `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile 密钥 (如需要则配置)      | 否 (No)            |
 
 - **wrangler.toml 配置示例 / Sample wrangler.toml**  
@@ -410,6 +410,19 @@ Your Worker will not function correctly yet without additional configurations.
   └── migrations/
       └── init.sql      # 数据库初始化 SQL / D1 database init script
   ```
+
+---
+
+## Troubleshooting | 故障排查
+
+**The comment list is stuck on "Loading..."**
+Earlier builds' `loadComments()` had no `try/catch`, so any transport-level failure (offline, DNS, extension block, connection reset) left the list spinning forever with no message. It now shows "Failed to load comments. Check your network and refresh." and logs the original error to the console. Open DevTools → Network and inspect the `.../comments` request.
+
+**"Verification required" but no Turnstile widget appears**
+Make sure `TURNSTILE_SITEKEY` is set as a Worker variable. Note this project uses `TURNSTILE_SITEKEY` (no underscore between SITE and KEY); the player uses `TURNSTILE_SITE_KEY`. They are not interchangeable. With no sitekey the widget is not rendered and submissions are not blocked. The Turnstile script is served from `challenges.cloudflare.com`, which is unreachable on some networks.
+
+**Blank page / every button dead**
+An inline-script syntax error breaks the whole page script, usually after hand-editing the templates. Check the rendered inline script with `node --check` or deploy the current revision.
 
 ---
 
