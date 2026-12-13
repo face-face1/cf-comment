@@ -73,6 +73,9 @@ const i18n = {
         'pin': '置顶',
         'unpin': '取消置顶',
         'verification_required': '请先完成人机验证',
+        'turnstile_missing': '未配置人机验证站点密钥（TURNSTILE_SITEKEY）',
+        'turnstile_failed': '人机验证脚本加载失败，请检查网络后刷新重试',
+        'turnstile_error': '人机验证出错，请刷新重试',
         'show_comment_input': '显示评论框'
     },
     'en': {
@@ -149,6 +152,9 @@ const i18n = {
         'pin': 'Pin',
         'unpin': 'Unpin',
         'verification_required': 'Please complete verification',
+        'turnstile_missing': 'Turnstile sitekey (TURNSTILE_SITEKEY) is not configured',
+        'turnstile_failed': 'Failed to load the verification script. Check your network and refresh',
+        'turnstile_error': 'Verification error, please refresh and retry',
         'show_comment_input': 'Show Comment Input'
     }
   };
@@ -857,8 +863,39 @@ function escapeHtml(str) {
                 const submitButton = document.getElementById('submitBtn');
             const submitTooltip = document.getElementById('submitTooltip');
         const cfChallenge = document.querySelector('.cf-challenge');
+        /* 稳健版 Turnstile 渲染：轮询等待脚本就绪 + 失败可见提示，
+           替换原先监听并不存在的 'turnstile-ready' 事件导致的无声卡死 */
+        function renderChallenge(themeOverride) {
+            const challengeDiv = document.querySelector('.cf-challenge');
+            if (!challengeDiv) return;
+            challengeDiv.innerHTML = '';
+            challengeDiv.style.display = 'block';
+            const sitekey = '${env.TURNSTILE_SITEKEY || ''}';
+            if (!sitekey) return; /* 未配置 sitekey：不渲染也不拦截（服务端未配 SECRET 时同样放行） */
+            let tries = 0;
+            (function attempt() {
+                tries++;
+                if (window.turnstile) {
+                    try {
+                        turnstile.render(challengeDiv, {
+                            sitekey: sitekey,
+                            theme: themeOverride || '${theme}',
+                            'error-callback': function() { showNotification('${t.turnstile_error}'); }
+                        });
+                    } catch (err) {
+                        showNotification('${t.turnstile_failed}');
+                    }
+                } else if (tries <= 50) {
+                    setTimeout(attempt, 300);
+                } else {
+                    showNotification('${t.turnstile_failed}');
+                }
+            })();
+        }
+
         function checkFormValidity() {
-            if(newCommentInput.value.trim() && cfChallenge.querySelector('[name="cf-turnstile-response"]')?.value){
+            const needCaptcha = Boolean(cfChallenge.dataset.sitekey);
+            if(newCommentInput.value.trim() && (!needCaptcha || cfChallenge.querySelector('[name="cf-turnstile-response"]')?.value)){
                     submitButton.disabled = false;
                     submitTooltip.style.visibility = 'hidden';
                 } else {
@@ -866,7 +903,7 @@ function escapeHtml(str) {
                         submitTooltip.style.visibility = 'visible';
                     if(!newCommentInput.value.trim()){
                             submitTooltip.textContent = '${t.notification_comment_missing_content}';
-                    } else if(!cfChallenge.querySelector('[name="cf-turnstile-response"]')?.value){
+                    } else if(needCaptcha && !cfChallenge.querySelector('[name="cf-turnstile-response"]')?.value){
                             submitTooltip.textContent = '${t.verification_required}';
                     }
                 }
@@ -879,21 +916,7 @@ function escapeHtml(str) {
                 document.getElementById('showCommentInput').style.display = 'none';
                     // 初始化 Turnstile
                     const challengeDiv = document.querySelector('.cf-challenge');
-                    challengeDiv.innerHTML = '';
-                        challengeDiv.style.display = 'block';
-                    if (window.turnstile) {
-                        turnstile.render(challengeDiv, {
-                        sitekey: '${env.TURNSTILE_SITEKEY || ''}',
-                                theme: '${theme}',
-                        });
-                    } else {
-                        document.addEventListener('turnstile-ready', () => {
-                        turnstile.render(challengeDiv, {
-                            sitekey: '${env.TURNSTILE_SITEKEY || ''}',
-                                theme: '${theme}',
-                            });
-                        });
-                    }
+                    renderChallenge('${theme}');
                 });
             // 启动回复
             document.addEventListener('click', e => {
@@ -905,21 +928,7 @@ function escapeHtml(str) {
                     document.getElementById('newComment').focus();
                         // 初始化 Turnstile
                             const challengeDiv = document.querySelector('.cf-challenge');
-                        challengeDiv.innerHTML = '';
-                            challengeDiv.style.display = 'block';
-                    if (window.turnstile) {
-                            turnstile.render(challengeDiv, {
-                        sitekey: '${env.TURNSTILE_SITEKEY || ''}',
-                                theme: '${theme}',
-                        });
-                    } else {
-                        document.addEventListener('turnstile-ready', () => {
-                        turnstile.render(challengeDiv, {
-                            sitekey: '${env.TURNSTILE_SITEKEY || ''}',
-                                theme: '${theme}',
-                            });
-                        });
-                    }
+                        renderChallenge('${theme}');
                 }
             });
 
@@ -953,13 +962,7 @@ function escapeHtml(str) {
                     const challengeDiv = document.querySelector('.cf-challenge');
                     challengeDiv.style.display = 'none';
                     setTimeout(() => {
-                    challengeDiv.innerHTML = '';
-                    challengeDiv.style.display = 'block';
-                        // 重新渲染 Turnstile
-                        turnstile.render(challengeDiv, {
-                            sitekey: '${env.TURNSTILE_SITEKEY || ''}',
-                                theme: '${theme}',
-                        });
+                    renderChallenge('${theme}');
                     }, 100);
                     } else {
                             showNotification('${t.notification_comment_submit_failed}：' + (await res.text()));
@@ -1632,8 +1635,39 @@ SELECT * FROM comment_areas WHERE area_key = ?
    const submitButton = document.getElementById('submitBtn');
  const submitTooltip = document.getElementById('submitTooltip');
  const cfChallenge = document.querySelector('.cf-challenge');
+ /* 稳健版 Turnstile 渲染：轮询等待脚本就绪 + 失败可见提示，
+    替换原先监听并不存在的 'turnstile-ready' 事件导致的无声卡死 */
+ function renderChallenge(themeOverride) {
+     const challengeDiv = document.querySelector('.cf-challenge');
+     if (!challengeDiv) return;
+     challengeDiv.innerHTML = '';
+     challengeDiv.style.display = 'block';
+     const sitekey = '${env.TURNSTILE_SITEKEY || ''}';
+     if (!sitekey) return; /* 未配置 sitekey：不渲染也不拦截（服务端未配 SECRET 时同样放行） */
+     let tries = 0;
+     (function attempt() {
+         tries++;
+         if (window.turnstile) {
+             try {
+                 turnstile.render(challengeDiv, {
+                     sitekey: sitekey,
+                     theme: themeOverride || '${theme}',
+                     'error-callback': function() { showNotification('${t.turnstile_error}'); }
+                 });
+             } catch (err) {
+                 showNotification('${t.turnstile_failed}');
+             }
+         } else if (tries <= 50) {
+             setTimeout(attempt, 300);
+         } else {
+             showNotification('${t.turnstile_failed}');
+         }
+     })();
+ }
+
  function checkFormValidity() {
-     if(newCommentInput.value.trim() && cfChallenge.querySelector('[name="cf-turnstile-response"]')?.value){
+     const needCaptcha = Boolean(cfChallenge.dataset.sitekey);
+     if(newCommentInput.value.trim() && (!needCaptcha || cfChallenge.querySelector('[name="cf-turnstile-response"]')?.value)){
          submitButton.disabled = false;
          submitTooltip.style.visibility = 'hidden';
      } else {
@@ -1641,7 +1675,7 @@ SELECT * FROM comment_areas WHERE area_key = ?
          submitTooltip.style.visibility = 'visible';
          if(!newCommentInput.value.trim()){
              submitTooltip.textContent = '${t.notification_comment_missing_content}';
-         } else if(!cfChallenge.querySelector('[name="cf-turnstile-response"]')?.value){
+         } else if(needCaptcha && !cfChallenge.querySelector('[name="cf-turnstile-response"]')?.value){
              submitTooltip.textContent = '${t.verification_required}';
          }
      }
@@ -1655,21 +1689,7 @@ SELECT * FROM comment_areas WHERE area_key = ?
       document.getElementById('showCommentInput').style.display = 'none';
           // 初始化 Turnstile
              const challengeDiv = document.querySelector('.cf-challenge');
-              challengeDiv.innerHTML = '';
-                 challengeDiv.style.display = 'block';
-             if (window.turnstile) {
-                  turnstile.render(challengeDiv, {
-                   sitekey: '${env.TURNSTILE_SITEKEY || ''}',
-                     theme: 'auto',
-                 });
-            } else {
-                document.addEventListener('turnstile-ready', () => {
-                  turnstile.render(challengeDiv, {
-                    sitekey: '${env.TURNSTILE_SITEKEY || ''}',
-                      theme: 'auto',
-                     });
-                 });
-             }
+              renderChallenge('auto');
  });
  // 启动回复
  document.addEventListener('click', e => {
@@ -1681,21 +1701,7 @@ SELECT * FROM comment_areas WHERE area_key = ?
          document.getElementById('newComment').focus();
           // 初始化 Turnstile
              const challengeDiv = document.querySelector('.cf-challenge');
-                 challengeDiv.innerHTML = '';
-                 challengeDiv.style.display = 'block';
-             if (window.turnstile) {
-                  turnstile.render(challengeDiv, {
-                   sitekey: '${env.TURNSTILE_SITEKEY || ''}',
-                     theme: 'auto',
-                 });
-            } else {
-                document.addEventListener('turnstile-ready', () => {
-                  turnstile.render(challengeDiv, {
-                    sitekey: '${env.TURNSTILE_SITEKEY || ''}',
-                      theme: 'auto',
-                     });
-                 });
-             }
+                 renderChallenge('auto');
      }
  });
 
@@ -1731,13 +1737,7 @@ SELECT * FROM comment_areas WHERE area_key = ?
        const challengeDiv = document.querySelector('.cf-challenge');
            challengeDiv.style.display = 'none';
            setTimeout(() => {
-               challengeDiv.innerHTML = '';
-               challengeDiv.style.display = 'block';
-                // 重新渲染 Turnstile
-                 turnstile.render(challengeDiv, {
-                     sitekey: '${env.TURNSTILE_SITEKEY || ''}',
-                     theme: 'auto',
-                 });
+               renderChallenge('auto');
            }, 100);
          } else {
              showNotification('${t.notification_comment_submit_failed}：' + (await res.text()));
