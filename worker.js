@@ -455,10 +455,16 @@ function escapeHtml(str) {
       .replace(/'/g, '&#39;');
   }
 
-  /** 使用 Marked.js 解析 Markdown */
+  /**
+   * 评论正文一律按纯文本转义后输出。
+   * 说明：这里原本想用 marked 渲染 Markdown，但 marked 从未真正加载
+   * （模块级 `let marked = null` 之后再没有赋值），parseMarkdown 一直走
+   * 「原样返回」分支，评论原文被直接塞进 innerHTML —— 等于存储型 XSS。
+   * 现在统一转义：既堵住注入，也去掉了那个 35KB 的同步阻塞脚本。
+   */
   function parseMarkdown(md) {
     if (!md) return '';
-    return  marked ? marked.parse(md, { breaks: true }) : md;
+    return escapeHtml(String(md));
   }
 
   // 获取语言
@@ -594,19 +600,27 @@ function escapeHtml(str) {
   };
 
   /* ============================================================
-   * 页面公共 <head> 片段：字体 + Markdown 渲染库
+   * 页面公共 <head> 片段
+   * 说明：这里原本同步加载 marked.min.js（35KB）和 github-markdown.min.css（25KB）。
+   * marked 在 Worker 里从未被赋值，评论正文一直是「原样返回」，两个资源都是死代码，
+   * 却会阻塞首屏渲染。已全部移除，评论正文改为纯文本转义输出（见 parseMarkdown）。
+   * 字体本来就用系统栈，Google Fonts 的 preconnect 也没有任何作用，一并删掉。
    * ============================================================ */
   const HEAD_ASSETS = `
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <link rel="preconnect" href="https://challenges.cloudflare.com" crossorigin>
         <link rel="dns-prefetch" href="https://challenges.cloudflare.com">
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.0/github-markdown.min.css" crossorigin="anonymous">
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js" crossorigin="anonymous"></script>
   `;
+
+  /**
+   * Turnstile 脚本：只给真正有评论表单的页面用，并且只在配了 sitekey 时才输出。
+   * 放在 <head> 里带 defer，让它和 HTML 解析并行下载（原先放在 body 末尾，
+   * 要等整页解析完才开始下载）；用 render=explicit 配合页面里的 turnstile.render。
+   */
+  const turnstileHead = (env) => (env.TURNSTILE_SITEKEY
+    ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer fetchpriority="high"></script>`
+    : '');
 
   /* ============================================================
    * 客户端公共 JS 片段：通知 Toast + 主题/语言切换
@@ -677,6 +691,7 @@ function escapeHtml(str) {
     <head>
         <title>${t.comment_title} - ${escapeHtml(area.name)}</title>
         ${HEAD_ASSETS}
+        ${turnstileHead(env)}
         <style>${SHARED_CSS}</style>
     </head>
     <body data-theme="${theme}">
@@ -890,13 +905,6 @@ function escapeHtml(str) {
                         }
                     }
                     renderChallenge(); /* 页面加载即预渲染，用户点开输入框时 token 通常已就绪 */
-                } else if (tries <= 50) {
-                    setTimeout(attempt, 300);
-                } else {
-                    showNotification('${t.turnstile_failed}');
-                }
-            })();
-        }
 
         function checkFormValidity() {
             const needCaptcha = Boolean(cfChallenge.dataset.sitekey);
@@ -1027,7 +1035,7 @@ function escapeHtml(str) {
 
 
         </script>
-        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+        <!-- Turnstile 脚本已移到 <head>（turnstileHead），此处不再重复加载 -->
     </div>
     </body>
     </html>
@@ -1332,7 +1340,7 @@ function escapeHtml(str) {
 
  ${CLIENT_TOGGLE_JS(t)}
  </script>
- <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+ <!-- Turnstile 脚本已移到 <head>（turnstileHead），此处不再重复加载 -->
  </body>
  </html>
  `;
@@ -1457,6 +1465,7 @@ SELECT * FROM comment_areas WHERE area_key = ?
  <head>
  <title>${escapeHtml(area.name)}</title>
  ${HEAD_ASSETS}
+ ${turnstileHead(env)}
  <style>${SHARED_CSS}</style>
  </head>
  <body data-theme="${theme}">
@@ -1676,13 +1685,6 @@ SELECT * FROM comment_areas WHERE area_key = ?
                  }
              }
              renderChallenge(); /* 页面加载即预渲染，用户点开输入框时 token 通常已就绪 */
-         } else if (tries <= 50) {
-             setTimeout(attempt, 300);
-         } else {
-             showNotification('${t.turnstile_failed}');
-         }
-     })();
- }
 
  function checkFormValidity() {
      const needCaptcha = Boolean(cfChallenge.dataset.sitekey);
@@ -1802,7 +1804,7 @@ SELECT * FROM comment_areas WHERE area_key = ?
  document.documentElement.lang = '${lang}';
  ${CLIENT_TOGGLE_JS(t)}
  </script>
- <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+ <!-- Turnstile 脚本已移到 <head>（turnstileHead），此处不再重复加载 -->
  </div>
  </body>
  </html>
