@@ -599,6 +599,8 @@ function escapeHtml(str) {
   const HEAD_ASSETS = `
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="preconnect" href="https://challenges.cloudflare.com" crossorigin>
+        <link rel="dns-prefetch" href="https://challenges.cloudflare.com">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
@@ -853,28 +855,41 @@ function escapeHtml(str) {
                 const submitButton = document.getElementById('submitBtn');
             const submitTooltip = document.getElementById('submitTooltip');
         const cfChallenge = document.querySelector('.cf-challenge');
-        /* 稳健版 Turnstile 渲染：轮询等待脚本就绪 + 失败可见提示，
-           替换原先监听并不存在的 'turnstile-ready' 事件导致的无声卡死 */
-        function renderChallenge(themeOverride) {
-            const challengeDiv = document.querySelector('.cf-challenge');
-            if (!challengeDiv) return;
-            challengeDiv.innerHTML = '';
-            challengeDiv.style.display = 'block';
-            const sitekey = '${env.TURNSTILE_SITEKEY || ''}';
-            if (!sitekey) return; /* 未配置 sitekey：不渲染也不拦截（服务端未配 SECRET 时同样放行） */
-            let tries = 0;
-            (function attempt() {
-                tries++;
-                if (window.turnstile) {
-                    try {
-                        turnstile.render(challengeDiv, {
-                            sitekey: sitekey,
-                            theme: themeOverride || '${theme}',
-                            'error-callback': function() { showNotification('${t.turnstile_error}'); }
-                        });
-                    } catch (err) {
-                        showNotification('${t.turnstile_failed}');
+                            /* 性能优化：页面加载即后台预渲染（token 提前就绪），重复打开只显示不重建；
+                       提交成功后用 turnstile.reset 换新 token，不再整卡重渲染 */
+                    function renderChallenge(themeOverride) {
+                        const challengeDiv = document.querySelector('.cf-challenge');
+                        if (!challengeDiv) return;
+                        const sitekey = '${env.TURNSTILE_SITEKEY || ''}';
+                        if (!sitekey) return; /* 未配置 sitekey：不渲染也不拦截 */
+                        if (window.__challengeWidget != null) { challengeDiv.style.display = 'block'; return; } /* 已渲染：直接复用，避免重复挑战 */
+                        challengeDiv.style.display = 'block';
+                        let tries = 0;
+                        (function attempt() {
+                            tries++;
+                            if (window.turnstile) {
+                                try {
+                                    window.__challengeWidget = turnstile.render(challengeDiv, {
+                                        sitekey: sitekey,
+                                        theme: themeOverride || '${theme}',
+                                        'error-callback': function() { showNotification('${t.turnstile_error}'); }
+                                    });
+                                } catch (err) {
+                                    showNotification('${t.turnstile_failed}');
+                                }
+                            } else if (tries <= 50) {
+                                setTimeout(attempt, 300);
+                            } else {
+                                showNotification('${t.turnstile_failed}');
+                            }
+                        })();
                     }
+                    function resetChallenge() {
+                        if (window.turnstile && window.__challengeWidget != null) {
+                            turnstile.reset(window.__challengeWidget); /* 秒换新 token，不重建 iframe */
+                        }
+                    }
+                    renderChallenge(); /* 页面加载即预渲染，用户点开输入框时 token 通常已就绪 */
                 } else if (tries <= 50) {
                     setTimeout(attempt, 300);
                 } else {
@@ -951,9 +966,10 @@ function escapeHtml(str) {
                     // 隐藏并重置 Turnstile
                     const challengeDiv = document.querySelector('.cf-challenge');
                     challengeDiv.style.display = 'none';
-                    setTimeout(() => {
-                    renderChallenge('${theme}');
-                    }, 100);
+           setTimeout(() => {
+               resetChallenge();
+               challengeDiv.style.display = 'block';
+           }, 100);
                     } else {
                             showNotification('${t.notification_comment_submit_failed}：' + (await res.text()));
                     }
@@ -1625,28 +1641,41 @@ SELECT * FROM comment_areas WHERE area_key = ?
    const submitButton = document.getElementById('submitBtn');
  const submitTooltip = document.getElementById('submitTooltip');
  const cfChallenge = document.querySelector('.cf-challenge');
- /* 稳健版 Turnstile 渲染：轮询等待脚本就绪 + 失败可见提示，
-    替换原先监听并不存在的 'turnstile-ready' 事件导致的无声卡死 */
- function renderChallenge(themeOverride) {
-     const challengeDiv = document.querySelector('.cf-challenge');
-     if (!challengeDiv) return;
-     challengeDiv.innerHTML = '';
-     challengeDiv.style.display = 'block';
-     const sitekey = '${env.TURNSTILE_SITEKEY || ''}';
-     if (!sitekey) return; /* 未配置 sitekey：不渲染也不拦截（服务端未配 SECRET 时同样放行） */
-     let tries = 0;
-     (function attempt() {
-         tries++;
-         if (window.turnstile) {
-             try {
-                 turnstile.render(challengeDiv, {
-                     sitekey: sitekey,
-                     theme: themeOverride || '${theme}',
-                     'error-callback': function() { showNotification('${t.turnstile_error}'); }
-                 });
-             } catch (err) {
-                 showNotification('${t.turnstile_failed}');
+              /* 性能优化：页面加载即后台预渲染（token 提前就绪），重复打开只显示不重建；
+                提交成功后用 turnstile.reset 换新 token，不再整卡重渲染 */
+             function renderChallenge(themeOverride) {
+                 const challengeDiv = document.querySelector('.cf-challenge');
+                 if (!challengeDiv) return;
+                 const sitekey = '${env.TURNSTILE_SITEKEY || ''}';
+                 if (!sitekey) return; /* 未配置 sitekey：不渲染也不拦截 */
+                 if (window.__challengeWidget != null) { challengeDiv.style.display = 'block'; return; } /* 已渲染：直接复用，避免重复挑战 */
+                 challengeDiv.style.display = 'block';
+                 let tries = 0;
+                 (function attempt() {
+                     tries++;
+                     if (window.turnstile) {
+                         try {
+                             window.__challengeWidget = turnstile.render(challengeDiv, {
+                                 sitekey: sitekey,
+                                 theme: themeOverride || 'auto',
+                                 'error-callback': function() { showNotification('${t.turnstile_error}'); }
+                             });
+                         } catch (err) {
+                             showNotification('${t.turnstile_failed}');
+                         }
+                     } else if (tries <= 50) {
+                         setTimeout(attempt, 300);
+                     } else {
+                         showNotification('${t.turnstile_failed}');
+                     }
+                 })();
              }
+             function resetChallenge() {
+                 if (window.turnstile && window.__challengeWidget != null) {
+                     turnstile.reset(window.__challengeWidget); /* 秒换新 token，不重建 iframe */
+                 }
+             }
+             renderChallenge(); /* 页面加载即预渲染，用户点开输入框时 token 通常已就绪 */
          } else if (tries <= 50) {
              setTimeout(attempt, 300);
          } else {
@@ -1727,7 +1756,8 @@ SELECT * FROM comment_areas WHERE area_key = ?
        const challengeDiv = document.querySelector('.cf-challenge');
            challengeDiv.style.display = 'none';
            setTimeout(() => {
-               renderChallenge('auto');
+               resetChallenge();
+               challengeDiv.style.display = 'block';
            }, 100);
          } else {
              showNotification('${t.notification_comment_submit_failed}：' + (await res.text()));
