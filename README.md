@@ -216,6 +216,8 @@ Your Worker will not function correctly yet without additional configurations.
    );
    ```
 
+   > The `comment_likes` table (one vote per visitor) is created automatically on the first like via `CREATE TABLE IF NOT EXISTS`; no manual step.
+
 3. **绑定数据库**: 回到 “Workers and Pages” 列表，点击你创建的程序 → **Settings** → 下滑到 “Bindings” (或“Database Bindings”)。  
    **Bind Database**: Return to the “Workers and Pages” list, click your Worker → **Settings** → scroll to **Bindings**.
 
@@ -285,8 +287,8 @@ Your Worker will not function correctly yet without additional configurations.
 
 ### 评论 | Commenting
 
-1. **输入评论**: 在讨论区页面，你可以在文本框中输入评论内容，支持 Markdown 语法。  
-   **Enter Comment**: On the discussion area page, you can input comment text, which supports Markdown syntax.
+1. **输入评论**: 在讨论区页面，你可以在文本框中输入评论内容。支持简单 Markdown（`**粗体**`、`*斜体*`、`` `代码` ``、`[文字](https://…)`），HTML 标签会被转义成纯文本。  
+   **Enter Comment**: On the discussion area page you can write a comment. A small Markdown subset is supported (`**bold**`, `*italic*`, `` `code` ``, `[text](https://…)`); HTML tags are escaped and shown as plain text.
 
 2. **提交评论**: 点击“提交评论”按钮完成发布。  
    **Submit Comment**: Click the “Submit Comment” button to post it.
@@ -417,6 +419,12 @@ Your Worker will not function correctly yet without additional configurations.
 
 **The comment list is stuck on "Loading..."**
 Earlier builds' `loadComments()` had no `try/catch`, so any transport-level failure (offline, DNS, extension block, connection reset) left the list spinning forever with no message. It now shows "Failed to load comments. Check your network and refresh." and logs the original error to the console. Open DevTools → Network and inspect the `.../comments` request.
+
+**Creating an area hangs or errors out**
+`area_key` is UNIQUE; a duplicate now returns 409 with a message. Earlier builds never caught the constraint error, so the Worker returned 500 and the admin page showed a Cloudflare error page.
+
+**Hidden comments are still visible to visitors**
+The comment list query used to omit `hidden = 0`, so the admin "hide" action only changed the database. Fixed in the current worker.
 
 **"Verification required" but no Turnstile widget appears**
 Make sure `TURNSTILE_SITEKEY` is set as a Worker variable. Note this project uses `TURNSTILE_SITEKEY` (no underscore between SITE and KEY); the player uses `TURNSTILE_SITE_KEY`. They are not interchangeable. With no sitekey the widget is not rendered and submissions are not blocked. The Turnstile script is served from `challenges.cloudflare.com`, which is unreachable on some networks.

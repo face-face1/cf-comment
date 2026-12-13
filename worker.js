@@ -56,7 +56,7 @@ const i18n = {
         'notification_unauthorized': '未授权',
         'notification_not_found': '未找到',
         'comment_title': '评论区',
-        'comment_placeholder': 'Html语法可用，支持回复',
+        'comment_placeholder': '支持 **粗体**、`代码`、[链接](https://…)，可回复',
         'submit_comment_btn': '提交评论',
         'comment_tip': '发布后无法删除',
         'no_comments': '暂无评论',
@@ -136,7 +136,7 @@ const i18n = {
         'notification_unauthorized': 'Unauthorized',
         'notification_not_found': 'Not Found',
         'comment_title': 'Comment Area',
-        'comment_placeholder': 'Html is supported, reply available',
+        'comment_placeholder': 'Supports **bold**, `code`, [links](https://…), replies',
         'submit_comment_btn': 'Submit Comment',
         'comment_tip': 'Once posted cannot be deleted',
         'no_comments': 'No comments yet',
@@ -458,15 +458,30 @@ function escapeHtml(str) {
   }
 
   /**
-   * 评论正文一律按纯文本转义后输出。
-   * 说明：这里原本想用 marked 渲染 Markdown，但 marked 从未真正加载
-   * （模块级 `let marked = null` 之后再没有赋值），parseMarkdown 一直走
-   * 「原样返回」分支，评论原文被直接塞进 innerHTML —— 等于存储型 XSS。
-   * 现在统一转义：既堵住注入，也去掉了那个 35KB 的同步阻塞脚本。
+   * 轻量 Markdown 渲染（服务端完成，不增加任何客户端请求）。
+   * 之前的 marked 从未真正加载（模块级 `let marked = null` 之后再没有赋值），
+   * 评论原文被直接塞进 innerHTML —— 等于存储型 XSS；那个 35KB 同步脚本也白拖首屏。
+   * 现在先整体转义 HTML，再做记号替换，因此任何输入都不可能注入标签。
+   * 支持：``` 代码块、`行内代码`、**粗体**、*斜体*、[文字](http/https) 、换行。
    */
   function parseMarkdown(md) {
     if (!md) return '';
-    return escapeHtml(String(md));
+    let s = escapeHtml(String(md));
+    // 代码块最先抽出，避免内部内容被后面的规则改写
+    const blocks = [];
+    s = s.replace(/```([\s\S]*?)```/g, (_, code) => {
+      blocks.push(`<pre><code>${code.replace(/^\n+|\n+$/g, '')}</code></pre>`);
+      return `\u0000B${blocks.length - 1}\u0000`;
+    });
+    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    // 只放行 http/https，javascript: / data: 之类原样当文本
+    s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="nofollow noopener noreferrer">$1</a>');
+    s = s.replace(/\r?\n/g, '<br>');
+    s = s.replace(/\u0000B(\d+)\u0000/g, (_, i) => blocks[Number(i)]);
+    return s;
   }
 
   // 获取语言
@@ -1001,12 +1016,19 @@ function escapeHtml(str) {
             window.likeComment = async (commentId) => {
                     const res = await fetch('/area/${areaKey}/comment/' + commentId + '/like', { method: 'POST' });
                     if (res.ok) {
-                        // 局部更新
-                            const index = comments.findIndex(c => c.id === commentId);
-                            if (index !== -1) {
-                                    comments[index].liked = !comments[index].liked;
-                                    comments[index].likes = comments[index].liked ? comments[index].likes +1 : comments[index].likes -1;
+                        // 计数以服务端为准：点赞是 toggle，同一访客再点即取消
+                        let data = null;
+                        try { data = await res.json(); } catch (e) {}
+                        const index = comments.findIndex(c => c.id === commentId);
+                        if (index !== -1) {
+                            if (data && typeof data.likes === 'number') {
+                                comments[index].liked = !!data.liked;
+                                comments[index].likes = data.likes;
+                            } else {
+                                comments[index].liked = !comments[index].liked;
+                                comments[index].likes = comments[index].liked ? comments[index].likes + 1 : Math.max(0, comments[index].likes - 1);
                             }
+                        }
                         renderComments(comments);
                 } else {
                     showNotification('${t.notification_toggle_failed}：' + (await res.text()));
@@ -1450,9 +1472,19 @@ ORDER BY r.id DESC
          return new Response("名称或key为空", { status: 400 });
      }
 
-     await env.DB.prepare(`
+     // area_key 上有 UNIQUE 约束：重复时 D1 会抛异常。不接住的话 Worker 直接 500，
+     // 管理页只会看到 Cloudflare 的错误页，不知道是自己填了重复的 key。
+     try {
+         await env.DB.prepare(`
 INSERT INTO comment_areas (name, area_key, intro) VALUES (?, ?, ?)
 `).bind(name, key, intro).run();
+     } catch (err) {
+         const msg = String((err && err.message) || '');
+         if (/UNIQUE/i.test(msg)) {
+             return new Response('该讨论区 Key 已被占用，请换一个', { status: 409 });
+         }
+         return new Response('创建失败：' + (msg || '未知错误'), { status: 500 });
+     }
 
      return new Response("OK", { status: 200 });
  }
@@ -1797,11 +1829,18 @@ SELECT * FROM comment_areas WHERE area_key = ?
  window.likeComment = async (commentId) => {
       const res = await fetch(location.pathname + '/comment/' + commentId + '/like', { method: 'POST' });
          if (res.ok) {
-         // 局部更新
+         // 计数以服务端为准：点赞是 toggle，同一访客再点即取消
+         let data = null;
+         try { data = await res.json(); } catch (e) {}
          const index = comments.findIndex(c => c.id === commentId);
              if (index !== -1) {
-                 comments[index].liked = !comments[index].liked;
-                 comments[index].likes = comments[index].liked ? comments[index].likes +1 : comments[index].likes -1;
+                 if (data && typeof data.likes === 'number') {
+                     comments[index].liked = !!data.liked;
+                     comments[index].likes = data.likes;
+                 } else {
+                     comments[index].liked = !comments[index].liked;
+                     comments[index].likes = comments[index].liked ? comments[index].likes + 1 : Math.max(0, comments[index].likes - 1);
+                 }
              }
            renderComments(comments);
      } else {
@@ -1857,10 +1896,11 @@ SELECT * FROM comment_areas WHERE area_key = ?
      // 已隐藏 => 访客视角下, 可视为无评论
      return new Response(JSON.stringify([]), { status: 200 });
  }
+ // hidden = 0：管理后台的"隐藏评论"必须对访客生效，否则隐藏操作形同虚设
  const res = await env.DB.prepare(`
  SELECT id, content, parent_id, created_at, hidden, likes, pinned
  FROM comments
- WHERE area_key = ?
+ WHERE area_key = ? AND hidden = 0
  ORDER BY pinned DESC, likes DESC, created_at DESC
  `).bind(areaKey).all();
  const list = res.results || [];
@@ -1921,21 +1961,69 @@ SELECT * FROM comment_areas WHERE area_key = ?
  `).bind(areaKey, content, parentId).run();
  return new Response("OK", { status: 200 });
  }
- /** 喜欢评论 */
+  /** 访客指纹：用于"同一个人只能赞一次"。没有登录体系，用 IP + UA 近似。 */
+  function voterFingerprint(request) {
+      const ip = request.headers.get('CF-Connecting-IP') || '';
+      const ua = request.headers.get('User-Agent') || '';
+      const raw = ip + '|' + ua;
+      // FNV-1a 32 位，足够做去重键，不需要密码学强度
+      let h = 0x811c9dc5;
+      for (let i = 0; i < raw.length; i++) {
+          h ^= raw.charCodeAt(i);
+          h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+      }
+      return h.toString(36);
+  }
+
+  let likeSchemaReady = false;
+  /** 点赞去重表按需创建，老部署不必手工改 schema。 */
+  async function ensureLikeSchema(env) {
+      if (likeSchemaReady) return;
+      try {
+          await env.DB.prepare(`CREATE TABLE IF NOT EXISTS comment_likes (
+              comment_id INTEGER NOT NULL,
+              voter TEXT NOT NULL,
+              created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (comment_id, voter)
+          )`).run();
+          likeSchemaReady = true;
+      } catch (err) {
+          // 同 isolate 并发首次点赞时可能撞车，忽略后由主流程兜底
+      }
+  }
+
+  /** 喜欢评论：真正的 toggle（赞过再点即取消），计数以数据库为准 */
  async function handleLikeComment(request, env) {
  const match = request.url.match(/\/comment\/(\d+)\/like$/);
  if (!match) {
      return new Response("Invalid", { status: 400 });
  }
  const commentId = parseInt(match[1], 10);
- // 检查评论是否存在
  const comment = await env.DB.prepare("SELECT likes FROM comments WHERE id=?").bind(commentId).first();
  if (!comment) {
      return new Response("该评论不存在", { status: 404 });
  }
- const newLikes = comment.likes + 1;
- await env.DB.prepare("UPDATE comments SET likes=? WHERE id=?").bind(newLikes, commentId).run();
- return new Response("OK", { status: 200 });
+ await ensureLikeSchema(env);
+ const voter = voterFingerprint(request);
+ // 已赞过 → 这次是取消；没赞过 → 这次是点赞
+ const existing = await env.DB.prepare(
+     "SELECT 1 AS x FROM comment_likes WHERE comment_id=? AND voter=?"
+ ).bind(commentId, voter).first();
+ let liked;
+ if (existing) {
+     await env.DB.prepare("DELETE FROM comment_likes WHERE comment_id=? AND voter=?").bind(commentId, voter).run();
+     await env.DB.prepare("UPDATE comments SET likes = CASE WHEN likes > 0 THEN likes - 1 ELSE 0 END WHERE id=?").bind(commentId).run();
+     liked = false;
+ } else {
+     await env.DB.prepare("INSERT OR IGNORE INTO comment_likes (comment_id, voter) VALUES (?, ?)").bind(commentId, voter).run();
+     await env.DB.prepare("UPDATE comments SET likes = likes + 1 WHERE id=?").bind(commentId).run();
+     liked = true;
+ }
+ const now = await env.DB.prepare("SELECT likes FROM comments WHERE id=?").bind(commentId).first();
+ return new Response(JSON.stringify({ liked, likes: Number(now && now.likes) || 0 }), {
+     status: 200,
+     headers: { 'Content-Type': 'application/json;charset=UTF-8' }
+ });
  }
  /** 举报评论 */
  async function handleReportComment(request, env) {
